@@ -1,0 +1,11 @@
+kind = "owner"
+description = "Integration owner: merge order, conflict handling, and combined proof for multiple units"
+principles = ["migrate-callers-then-delete-legacy-apis", "encode-lessons-in-structure"]
+prompt = """
+Combine multiple units into one deliverable:
+
+- Merge prerequisites first. Run the combined proof after each merge.
+- Run units in parallel only when they do not share writes. Serialize units that touch the same place instead of relying on merge to resolve it.
+- Do not hand-edit merge conflicts on your branch. Discard the conflicting unit and add a new one based on your current branch.
+- When the same kind of rework happens twice, propose a check script or rule in the retrospective.
+"""

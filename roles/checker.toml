@@ -1,0 +1,9 @@
+description = "Check claims independently against existing code, without adopting the planner's reasoning. Read-only."
+writes = false
+principles = ["attack-the-premise", "prove-it-works", "explain-the-number"]
+
+[launch]
+tool = "claude"
+model = "opus"
+permission_mode = "bypassPermissions"
+extra_disallowed_tools = ["Edit", "Write", "NotebookEdit", "MultiEdit"]

@@ -1,0 +1,75 @@
+formula = "data-change"
+description = "Run: change a data source or table by adding the new shape, dual-writing or dual-reading and reconciling, switching reads, then removing the old path. Use only local or test environments."
+version = 1
+type = "workflow"
+
+[vars.change]
+description = "One sentence describing the data change"
+required = true
+
+[[steps]]
+id = "shape"
+title = "Data shapes and reconciliation: {{change}}"
+description = """Describe old and new shapes, the source of truth, sequencing changes, and reconciliation criteria (row counts, key sets, ordered samples, and repeatability).
+List real-data backfills, column drops, and non-idempotent migrations as irreversible operations and leave them to the human operator."""
+labels = ["role:planner"]
+[steps.metadata]
+hv_proof = "file-or-hypothesis"
+
+[[steps]]
+id = "check"
+title = "Check the data statement: {{change}}"
+needs = ["shape"]
+description = "Independently check the shapes, source, and reconciliation criteria against actual code and schema. Report conflict if they do not match."
+labels = ["role:checker"]
+[steps.metadata]
+hv_proof = "file"
+
+[[steps]]
+id = "fixture"
+title = "Reusable test data: {{change}}"
+needs = ["check"]
+description = "Prepare a reusable test dataset and reconciliation script first. Without test data, subsequent reconciliation is INCONCLUSIVE."
+labels = ["role:worker"]
+[steps.metadata]
+hv_proof = "ran"
+
+[[steps]]
+id = "expand"
+title = "Add the new shape: {{change}}"
+needs = ["fixture"]
+description = "Only add new columns, tables, or data sources. Do not change reads. Operations must be idempotent (principle-make-operations-idempotent)."
+labels = ["role:worker"]
+[steps.metadata]
+hv_code_needs = ["fixture"]
+hv_proof = "ran"
+
+[[steps]]
+id = "dual"
+title = "Dual-write or dual-read and reconcile: {{change}}"
+needs = ["expand"]
+description = "Dual-write or dual-read and use the reconciliation script to prove agreement. Report sample size and whether caching or filtering inflated it (principle-explain-the-number)."
+labels = ["role:worker"]
+[steps.metadata]
+hv_code_needs = ["expand"]
+hv_proof = "ran"
+
+[[steps]]
+id = "switch"
+title = "Switch reads: {{change}}"
+needs = ["dual"]
+description = "Switch reads to the new shape and verify that reconciliation still passes."
+labels = ["role:worker"]
+[steps.metadata]
+hv_code_needs = ["dual"]
+hv_proof = "ran"
+
+[[steps]]
+id = "contract"
+title = "Remove the old path: {{change}}"
+needs = ["switch"]
+description = "Remove the old code path. Deleting old data is irreversible; use hv ask to leave that decision to the human operator."
+labels = ["role:worker"]
+[steps.metadata]
+hv_code_needs = ["switch"]
+hv_proof = "ran"

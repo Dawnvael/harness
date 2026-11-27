@@ -1,0 +1,12 @@
+description = "Implement only the checked scope, commit in your own worktree, and provide a repeatable proof command."
+writes = true
+principles = [
+  "make-operations-idempotent", "separate-before-serializing-shared-state",
+  "sequence-verifiable-units", "test-behavior-not-implementation", "laziness-protocol",
+]
+
+[launch]
+tool = "claude"
+model = "opus"
+permission_mode = "bypassPermissions"
+extra_disallowed_tools = []

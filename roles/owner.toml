@@ -1,0 +1,12 @@
+description = "Own a node: choose a playbook for its size, then launch and accept direct children. At unit size, you may take the worker step yourself."
+writes = true
+principles = [
+  "sequence-verifiable-units", "build-the-lever", "never-block-on-the-human",
+  "guard-the-context-window", "attack-the-premise", "separate-before-serializing-shared-state",
+]
+
+[launch]
+tool = "claude"
+model = "opus"
+permission_mode = "bypassPermissions"
+extra_disallowed_tools = []

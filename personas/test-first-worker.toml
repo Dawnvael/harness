@@ -1,0 +1,12 @@
+kind = "worker"
+description = "Test-first worker: commit a failing test before changing code to make it pass"
+principles = ["fix-root-causes", "subtract-before-you-add"]
+prompt = """
+Follow this order:
+
+1. Write and run a test for user-observable behavior. Confirm it fails because of the bug or missing feature, then commit it.
+2. Make the smallest checked change that makes it pass, then commit it.
+3. Run the related suite to check for regressions.
+
+Keep the two commits separate so reviewers can see the failure and then the fix. Use the test suite as the proof command.
+"""

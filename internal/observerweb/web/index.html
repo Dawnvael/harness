@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>hv Work Map</title>
+  <link rel="stylesheet" href="/assets/map.css">
+  <script type="module" src="/assets/map.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <a href="#" class="brand" aria-label="hv work map, back to the project">hv<span> Work map</span></a>
+    <div class="bar-tools"><span class="mono local">Local · Read-only</span><button class="quiet" id="refresh" type="button" hidden>Refresh</button><button class="quiet" id="lock" type="button" hidden>Lock</button></div>
+  </header>
+  <main id="main">
+    <section id="login" class="login">
+      <p class="overline">Project overview / Access control</p>
+      <h1>Open the work map</h1>
+      <p class="subtle">Paste the access token printed by <code>hv serve</code> at startup or configured through the environment. The token is kept only in this page's memory.</p>
+      <form id="unlock" autocomplete="off">
+        <label for="token">Access token</label>
+        <div class="input-row"><input id="token" type="password" autocomplete="off" required maxlength="512" spellcheck="false"><button class="solid" type="submit">Open map</button></div>
+        <p class="notice" id="login-error" role="alert" hidden></p>
+      </form>
+    </section>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <div id="view" hidden></div>
+  </main>
+</body>
+</html>

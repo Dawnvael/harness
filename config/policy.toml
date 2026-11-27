@@ -1,0 +1,33 @@
+# Budgets and guards the conductor enforces. Agents cannot change these.
+
+max_depth = 3            # need is depth 0; children of the need are depth 1
+max_live_children = 3    # live child agents per parent node
+max_live_total = 6       # live agents per project
+max_failures = 2         # failed acceptances before a node is exhausted; only children can be burned
+proof_timeout = 60       # seconds; a playbook step may raise it with metadata hv_timeout
+
+[proof]
+# Proof commands run without a shell, in the node's working directory.
+deny_programs = [
+  "sh", "bash", "zsh", "fish", "dash", "ksh", "env", "xargs", "sudo", "su", "doas",
+  "ssh", "scp", "rsync", "curl", "wget", "nc", "rm", "dd", "mkfs", "osascript", "open",
+]
+deny_patterns = [
+  "git push*", "git * push*", "git remote *", "git checkout main*", "git switch main*",
+  "git checkout master*", "git switch master*", "git merge *", "git rebase *",
+  "git reset --hard*", "git branch -D*", "git branch -d*", "git clean*",
+  "gh *", "hc *", "hv *", "bd *",
+  "python* -c *", "node -e *", "perl -e *", "ruby -e *",
+]
+env_passthrough = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "USER"]
+
+[agent]
+# Passed to every Claude Code agent as --disallowed-tools. Read-only roles add edit tools in roles/*.toml.
+disallowed_tools = [
+  "Agent",
+  "Bash(git push:*)", "Bash(git push *)",
+  "Bash(gh pr create:*)", "Bash(gh pr create *)", "Bash(gh pr merge:*)", "Bash(gh pr merge *)",
+  "Bash(git checkout main:*)", "Bash(git switch main:*)", "Bash(git merge main:*)",
+  "Bash(git checkout master:*)", "Bash(git switch master:*)",
+  "Bash(git reset --hard:*)", "Bash(git push --delete:*)",
+]

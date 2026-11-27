@@ -1,0 +1,9 @@
+description = "Write a claim covering steps, sequencing, data sources, and scope. Ground each point in code or the requirement's wording. Read-only."
+writes = false
+principles = ["foundational-thinking", "model-the-domain", "boundary-discipline"]
+
+[launch]
+tool = "claude"
+model = "opus"
+permission_mode = "bypassPermissions"
+extra_disallowed_tools = ["Edit", "Write", "NotebookEdit", "MultiEdit"]

@@ -1,0 +1,50 @@
+formula = "slice"
+description = "Base case (unit): claim, check, implement, then review. The slice can be discarded without closing the Epic."
+version = 1
+type = "workflow"
+
+[vars.scope]
+description = "One sentence describing the scope of this slice"
+required = true
+
+[[steps]]
+id = "claim"
+title = "Claim: {{scope}}"
+description = """Write a one-sentence claim covering steps, changes to business sequencing and data sources, and scope.
+Cite file:line or the exact requirement for each point. Treat work not yet in the code as a hypothesis and provide a ran: command for hv to execute after implementation."""
+labels = ["role:planner"]
+[steps.metadata]
+hv_proof = "file-or-hypothesis"
+
+[[steps]]
+id = "check"
+title = "Check: {{scope}}"
+needs = ["claim"]
+description = """Check the claim without relying on the planner's reasoning.
+Cite relevant existing code as file:line and independently compare the claim with the requirement and data statements.
+Report conflict and identify the statement that does not match."""
+labels = ["role:checker"]
+[steps.metadata]
+hv_proof = "file"
+
+[[steps]]
+id = "work"
+title = "Implement: {{scope}}"
+needs = ["check"]
+description = """Implement only the checked scope. Edit and commit in your own worktree.
+Provide a ran: proof command (test or script). hv runs it and requires exit code 0."""
+labels = ["role:worker"]
+[steps.metadata]
+hv_proof = "ran"
+
+[[steps]]
+id = "review"
+title = "Review: {{scope}}"
+needs = ["work"]
+description = """Review the full diff in the worker's worktree, including the proof script. Do not make edits.
+Look for changes outside the checked scope, changes not covered by the proof, and sequencing or source changes not mentioned in the claim.
+Report VERIFIED with a reference to a key line in the diff if all checks pass. Otherwise report conflict and list each issue. The owner cannot merge the worker's branch before review passes."""
+labels = ["role:checker", "persona:diff-reviewer"]
+[steps.metadata]
+hv_proof = "file"
+hv_target = "work"

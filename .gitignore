@@ -1,0 +1,48 @@
+# Local Harness runtime state and task ledger
+/.harness/
+/.worktrees/
+/.beads/
+
+# Local development tools (shipped agent skills live in .agents/)
+/.claude/
+/.codex/
+/.cursor/
+/.fleet/
+/.idea/
+/.vscode/
+AGENTS.local.md
+CLAUDE.local.md
+.DS_Store
+Thumbs.db
+
+# Local credentials
+.env
+.env.*
+credentials.json
+.netrc
+.npmrc
+id_rsa
+id_ed25519
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local tests, fixtures, and coverage
+*_test.go
+testdata/
+/test/
+/tests/
+/scripts/smoke-package.sh
+/coverage/
+/coverage.out
+*.coverprofile
+*.test
+
+# Local build outputs and scratch files
+/dist/
+/bin/
+/tmp/
+/hv
+/hv.exe
+*.log

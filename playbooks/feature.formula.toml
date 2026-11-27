@@ -1,0 +1,41 @@
+formula = "feature"
+description = "Run: add or change behavior. Define the data shape and slices, check the design, and complete one unit before the owner adds more with hv add."
+version = 1
+type = "workflow"
+
+[vars.feature]
+description = "One sentence describing the feature"
+required = true
+
+[[steps]]
+id = "design"
+title = "Design: {{feature}}"
+description = """Trace the affected subsystems and describe:
+1. The data shape and how it is organized (principle-model-the-domain);
+2. Changes in business sequencing, data sources, and scope;
+3. A slice plan ordered by highest risk first. Keep each slice within its budget and identify which can run in parallel without shared writes.
+Write the design in the report and submit it to the owner."""
+labels = ["role:planner"]
+[steps.metadata]
+hv_proof = "file-or-hypothesis"
+
+[[steps]]
+id = "check"
+title = "Check the design: {{feature}}"
+needs = ["design"]
+description = """Independently check the proposed shapes, sequencing, data sources, and scope against actual code. Verify that every slice fits its budget.
+Report conflict if they do not match."""
+labels = ["role:checker"]
+[steps.metadata]
+hv_proof = "file"
+
+[[steps]]
+id = "unit-1"
+title = "First unit: {{feature}}"
+needs = ["check"]
+description = """Take the highest-risk slice. Its size is unit; the owner expands slice under their node.
+The owner adds the remaining units with hv add only after this one is accepted and merged (start with one unit)."""
+labels = ["role:owner"]
+[steps.metadata]
+hv_proof = "ran"
+hv_size = "unit"

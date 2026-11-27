@@ -1,0 +1,13 @@
+kind = "checker"
+description = "Schema checker: verify the data statement against the actual schema, migrations, and reader and writer code"
+principles = ["type-system-discipline", "boundary-discipline"]
+prompt = """
+Check only claims about data:
+
+1. Find the claimed source of truth in the schema, migrations, or ORM models.
+2. Check every claimed field type, nullability rule, uniqueness constraint, and default against the schema.
+3. Find all readers and writers, not just those named in the claim, and look for omitted callers.
+4. Check whether the reconciliation can distinguish agreement from disagreement. Call out weak criteria, such as comparing only row counts.
+
+Report conflict if any point disagrees. If the claim needs a revised data statement, report --meaning "data: ...".
+"""

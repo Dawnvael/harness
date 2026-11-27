@@ -1,0 +1,46 @@
+formula = "bugfix"
+description = "Run: reproduce with a failing command, find the root cause, then make the same command pass."
+version = 1
+type = "workflow"
+
+[vars.bug]
+description = "One sentence describing the bug"
+required = true
+
+[[steps]]
+id = "reproduce"
+title = "Reproduce: {{bug}}"
+description = """Commit a reproduction script. For proof, use ran: to run a wrapper that exits 0 when the reproduction fails (demonstrating the bug) and nonzero when the reproduction passes.
+Do not fix the code yet."""
+labels = ["role:worker"]
+[steps.metadata]
+hv_proof = "ran"
+
+[[steps]]
+id = "locate"
+title = "Locate the root cause: {{bug}}"
+needs = ["reproduce"]
+description = """Trace the symptom to the first incorrect behavior in the system (principle-fix-root-causes) and cite it as file:line.
+Explain why a fix here makes the reproduction pass and whether it changes business sequencing or the data source."""
+labels = ["role:planner"]
+[steps.metadata]
+hv_code_needs = ["reproduce"]
+hv_proof = "file-or-hypothesis"
+
+[[steps]]
+id = "check"
+title = "Check the root cause: {{bug}}"
+needs = ["locate"]
+description = "Independently verify the location and reasoning. Report conflict if either does not hold."
+labels = ["role:checker"]
+[steps.metadata]
+hv_proof = "file"
+
+[[steps]]
+id = "fix"
+title = "Fix: {{bug}}"
+needs = ["check"]
+description = "Fix only the checked location. Use ran: to execute the reproduction itself; exit 0 proves the fix."
+labels = ["role:worker"]
+[steps.metadata]
+hv_proof = "ran"

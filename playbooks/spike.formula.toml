@@ -1,0 +1,26 @@
+formula = "spike"
+description = "Investigate an open question and reach a decision without editing code. If the conclusion changes the requirement or data meaning, propose a frame change."
+version = 1
+type = "workflow"
+
+[vars.question]
+description = "One sentence describing the question"
+required = true
+
+[[steps]]
+id = "explore"
+title = "Investigate: {{question}}"
+description = """Read-only. If execution can answer the question, use a repeatable script rather than guessing.
+Report the question, evidence (file:line or a ran: command), conclusion, and remaining uncertainty."""
+labels = ["role:planner"]
+[steps.metadata]
+hv_proof = "file-or-hypothesis"
+
+[[steps]]
+id = "check"
+title = "Check the conclusion: {{question}}"
+needs = ["explore"]
+description = "Independently check whether the evidence supports the conclusion. If not, report conflict or INCONCLUSIVE."
+labels = ["role:checker"]
+[steps.metadata]
+hv_proof = "file"

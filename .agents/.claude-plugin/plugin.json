@@ -1,0 +1,6 @@
+{
+  "name": "hv",
+  "version": "0.1.0",
+  "description": "Recursive agent teams on Beads and herdr-core: role skills (owner, planner, checker, worker) and the pstack principles. Loaded only into agents that hv starts (claude --plugin-dir).",
+  "author": { "name": "DM" }
+}
