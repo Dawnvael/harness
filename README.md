@@ -17,7 +17,13 @@
 | Runtime | Long-lived terminals and their parent-child relationships | herdr-core, via `hc run` |
 | Orchestration | Validate and execute changes to the work graph, dispatch, acceptance, and merge | The `hv` Go CLI |
 
-Agents follow the role skills in `.agents/skills/hv-*`, `rules/standing.md`, and the 24 principles indexed in `.agents/skills/hv-principles`.
+Agents follow the role skills in `.agents/skills/hv-*` and the standing rules in `rules/standing.md`.
+
+## Design influences and credits
+
+`hv` draws on pstack's engineering practices: choose a playbook that fits the work, finish one small unit before starting more, and separate implementation from independent verification. In `hv`, these ideas inform the `slice` playbook and the CLI's checks for dependencies, proof at acceptance, and declared reviews before merge. Other principles guide agent judgment rather than being enforced by the CLI.
+
+`hv` also bundles 24 principle skills and a benchmark checklist from pstack by Lauren Tan. See the [skill catalog](docs/skills.md) for how they are used and the [pstack MIT license](.agents/LICENSE-pstack) for the license and copyright notice.
 
 ## Repository layout
 
