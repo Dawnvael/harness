@@ -369,8 +369,11 @@ type Step struct {
 		Timeout   int      `toml:"hv_timeout"`
 		Target    string   `toml:"hv_target"`
 		CodeNeeds []string `toml:"hv_code_needs"`
+		Repo      string   `toml:"hv_repo"`
+		Base      string   `toml:"hv_base"`
 	} `toml:"metadata"`
 	Role, Persona string `toml:"-"`
+	binding       Data
 }
 type formula struct {
 	Formula string
@@ -457,6 +460,8 @@ func loadFormula(data []byte, filename string, vars map[string]string, validateO
 		}
 		s.Title = templateVar.ReplaceAllStringFunc(fallback(s.Title, s.ID), replace)
 		s.Description = templateVar.ReplaceAllStringFunc(s.Description, replace)
+		s.Meta.Repo = templateVar.ReplaceAllStringFunc(s.Meta.Repo, replace)
+		s.Meta.Base = templateVar.ReplaceAllStringFunc(s.Meta.Base, replace)
 		seen[s.ID] = s.Role
 	}
 	if len(f.Steps) == 0 {

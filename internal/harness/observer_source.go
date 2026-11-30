@@ -47,11 +47,15 @@ func OpenObserver(exe string, runtime, excerpts bool) (*Observer, error) {
 		return nil, fmt.Errorf("Read project identity: %w", err)
 	}
 	defer f.Close()
-	var meta struct{ ID string }
+	var meta struct{ ID, Mode string }
 	if err := json.NewDecoder(io.LimitReader(f, 16<<10)).Decode(&meta); err != nil || !mapID(meta.ID) {
 		return nil, errors.New("project.json does not contain a valid project ID")
 	}
-	cmd := &mapProcess{slots: make(chan struct{}, 4), dir: project}
+	ledgerDir := project
+	if meta.Mode == "workspace" {
+		ledgerDir = workspaceLedger(project)
+	}
+	cmd := &mapProcess{slots: make(chan struct{}, 4), dir: ledgerDir, privateLedger: meta.Mode == "workspace"}
 	o := &Observer{
 		project: MapProject{meta.ID, filepath.Base(project)},
 		ledger:  cliMapLedger{cmd, Backend(exe, "bd")}, files: files, excerpts: excerpts,
@@ -63,8 +67,9 @@ func OpenObserver(exe string, runtime, excerpts bool) (*Observer, error) {
 }
 
 type mapProcess struct {
-	slots chan struct{}
-	dir   string
+	slots         chan struct{}
+	dir           string
+	privateLedger bool
 }
 
 type limitedBuffer struct {
@@ -96,6 +101,9 @@ func (p *mapProcess) query(ctx context.Context, bin string, dest any, args ...st
 		k, _, _ := strings.Cut(entry, "=")
 		return strings.EqualFold(k, "HV_SERVE_TOKEN")
 	})
+	if p.privateLedger {
+		cmd.Env = privateBeadsEnv(cmd.Env)
+	}
 	stdout := &limitedBuffer{max: backendBytes}
 	stderr := &limitedBuffer{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

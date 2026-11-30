@@ -64,6 +64,7 @@ type MapNode struct {
 	Title        string  `json:"title"`
 	Role         string  `json:"role"`
 	Persona      string  `json:"persona,omitempty"`
+	Repository   string  `json:"repository,omitempty"`
 	Step         string  `json:"step,omitempty"`
 	Playbook     string  `json:"playbook,omitempty"`
 	Size         string  `json:"size,omitempty"`
@@ -436,7 +437,7 @@ func isBurned(id string, parents map[string]string, rows map[string]issue) bool 
 func projectNode(i issue, p string, burned bool, frame int) MapNode {
 	n := MapNode{
 		ID: i.ID, Title: i.Title, Role: i.role(), Persona: i.get("persona"), Step: i.get("step"),
-		Playbook: i.get("playbook"), Size: i.get("size"), LedgerStatus: i.Status,
+		Playbook: i.get("playbook"), Size: i.get("size"), LedgerStatus: i.Status, Repository: i.get("repo"),
 		Disposition: "normal", Acceptance: mapAcceptance(i, p == ""), Integration: "not_recorded",
 		FailCount: intValue(i.Meta["hv_fail_count"]),
 	}
@@ -455,6 +456,9 @@ func projectNode(i issue, p string, burned bool, frame int) MapNode {
 	}
 	if str(i.Meta["hv_merged"]) == "true" {
 		n.Integration = "merged_to_parent"
+		if i.get("lane") == "yes" && i.get("delivered_commit") != "" {
+			n.Integration = "delivered_to_epic"
+		}
 	} else if p == "" || i.get("taken_by") != "" || i.role() == "planner" || i.role() == "checker" {
 		n.Integration = "not_applicable"
 	} else if i.role() == "" {

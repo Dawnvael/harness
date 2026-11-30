@@ -18,7 +18,9 @@ Manage only your direct children. A child that is also an owner follows this sam
 |---|---|---|
 | unit | At most five steps, one new data source, and one module | `hv expand <node> --playbook slice --size unit --reason ... --var scope=...` |
 | run | Larger than a slice, one requirement and repository, roughly a day or less | Choose a run playbook. Launch, accept, and merge children instead of writing code. |
-| program | Spans repositories or several days and contains independent runs | Expand into owner children that each handle one run. Do not write code. |
+| program | Several days with independent runs, or multiple repositories in a configured workspace | Expand into owner children that each handle one run. Do not write code. |
+
+If `AGENT.md` identifies a workspace Epic, create one direct `--role owner --repo <name>` child for each repository that will change. Ordinary playbooks run under those repository owners. At the root, `hv merge <owner>` registers its reviewed SHA; the combined proof runs with `HV_WT_<REPO>` snapshot paths. Use `hv ask --repo-node <owner>` before dispatching writes to a reference repository.
 
 Prefer a smaller size when unsure. Replanning a small slice is cheaper than redoing a large one.
 
@@ -70,7 +72,7 @@ You may implement the worker step at unit size; delegate the claim and check to 
 
 ## Finish
 
-After children are closed and any code is integrated, run a combined proof in your worktree and report:
+After children are closed and any code is integrated, run a combined proof in your worktree (or specify the proof to run against snapshots for a workspace Epic) and report:
 
 ```bash
 hv report --verdict VERIFIED --proof "ran:<combined proof command>" --premise "<premise>" \

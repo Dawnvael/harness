@@ -20,7 +20,7 @@ import (
 
 const help = `hv — A collaboration tool for coding agents
 
-Workflow:  need frame expand add take report accept merge reopen burn
+Workflow:  need frame expand add take report accept merge reopen burn input release
 Runtime:  spawn wait inspect receipt tree serve space
 Handoff:  prime
 Decisions:  ask inbox answer
@@ -66,10 +66,14 @@ type spec struct {
 
 var specs = map[string]spec{
 	"init":           {project: true},
-	"need":           {usage: "<title>", min: 1, max: 1, opts: append(textOptions("need-line", "data-line", "base"), choice("tool", "", false, "", "claude", "fake")), bools: []string{"spawn"}, project: true},
+	"need":           {usage: "<title>", min: 1, max: 1, opts: append(textOptions("need-line", "data-line", "base", "key"), choice("tool", "", false, "", "claude", "fake")), bools: []string{"spawn"}, project: true},
+	"input":          {usage: "<epic>", min: 1, max: 1, opts: append(requiredOptions("repo"), textOptions("ref")...), project: true},
+	"release plan":   {usage: "<epic>", min: 1, max: 1, opts: append(requiredOptions("order"), textOptions("requires")...), project: true},
+	"release status": {usage: "<epic>", min: 1, max: 1, project: true},
+	"release mark":   {usage: "<epic>", min: 1, max: 1, opts: append(requiredOptions("repo", "commit", "note"), choice("state", "", true, "published", "failed")), project: true},
 	"frame":          {usage: "<epic>", min: 1, max: 1, opts: requiredOptions("need-line", "data-line"), project: true},
 	"expand":         {usage: "<node>", min: 1, max: 1, opts: append(append(textOptions("playbook", "file", "team"), requiredOptions("reason")...), choice("size", "", true, harness.Sizes...)), repeated: []string{"var", "persona"}, project: true},
-	"add":            {usage: "<node>", min: 1, max: 1, opts: append(append(textOptions("description", "needs", "blocks", "persona", "review"), requiredOptions("title")...), choice("role", "", true, harness.Roles...), choice("proof", "ran", false, harness.ProofTypes...), choice("size", "", false, append([]string{""}, harness.Sizes...)...)), project: true},
+	"add":            {usage: "<node>", min: 1, max: 1, opts: append(append(textOptions("description", "needs", "blocks", "persona", "review", "repo", "base"), requiredOptions("title")...), choice("role", "", true, harness.Roles...), choice("proof", "ran", false, harness.ProofTypes...), choice("size", "", false, append([]string{""}, harness.Sizes...)...)), project: true},
 	"spawn":          {usage: "<node>", min: 1, max: 1, opts: []option{choice("tool", "", false, "", "claude", "fake")}, project: true},
 	"space bind":     {usage: "<epic> <Space ID>", min: 2, max: 2, project: true},
 	"space unbind":   {usage: "<epic>", min: 1, max: 1, project: true},
@@ -80,7 +84,7 @@ var specs = map[string]spec{
 	"merge":          {usage: "<node>", min: 1, max: 1, project: true},
 	"reopen":         {usage: "<child>", min: 1, max: 1, project: true},
 	"burn":           {usage: "<node>", min: 1, max: 1, opts: requiredOptions("reason"), project: true},
-	"ask":            {usage: "<question>", min: 1, max: 1, opts: []option{choice("kind", "irreversible", false, "irreversible", "meaning")}, project: true},
+	"ask":            {usage: "<question>", min: 1, max: 1, opts: append(textOptions("repo-node"), choice("kind", "irreversible", false, "irreversible", "meaning")), project: true},
 	"answer":         {usage: "<decision>", min: 1, max: 1, opts: append(requiredOptions("choice"), textOptions("text")...), bools: []string{"adopt"}, project: true},
 	"serve":          {opts: []option{{name: "listen", def: "127.0.0.1:8787"}}, bools: []string{"runtime", "show-evidence-text"}},
 	"tree":           {usage: "[epic]", max: 1, project: true},
@@ -142,6 +146,12 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 		return launchAgent(args)
 	case "_fake-agent":
 		return fakeAgent(exe)
+	case "release":
+		if len(args) == 0 || slices.Contains([]string{"--help", "-h", "help"}, args[0]) {
+			_, err := io.WriteString(stdout, "Usage: hv release plan <epic> --order repo,repo [--requires epic,epic] | hv release status <epic> | hv release mark <epic> --repo NAME --commit SHA --state published|failed --note TEXT\n")
+			return err
+		}
+		cmd, args = "release "+args[0], args[1:]
 	case "space":
 		usage := "Usage: hv space bind <epic> <Space ID> | hv space unbind <epic>\n"
 		if len(args) == 0 || slices.Contains([]string{"--help", "-h", "help"}, args[0]) {
@@ -242,7 +252,15 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 	case "init":
 		return e.Init()
 	case "need":
-		return e.Need(node, get("need-line"), get("data-line"), get("base"), yes("spawn"), get("tool"))
+		return e.Need(node, get("need-line"), get("data-line"), get("base"), yes("spawn"), get("tool"), get("key"))
+	case "input":
+		return e.Input(node, get("repo"), get("ref"))
+	case "release plan":
+		return e.ReleasePlan(node, ids(get("order")), ids(get("requires")))
+	case "release status":
+		return e.ReleaseStatus(node)
+	case "release mark":
+		return e.ReleaseMark(node, get("repo"), get("commit"), get("state"), get("note"))
 	case "frame":
 		return e.Frame(node, get("need-line"), get("data-line"))
 	case "expand":
@@ -262,7 +280,7 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 		}
 		return e.Expand(node, playbook, file, get("size"), get("reason"), get("team"), vars, personas)
 	case "add":
-		return e.Add(node, get("role"), get("title"), get("description"), get("proof"), get("size"), get("persona"), get("review"), ids(get("needs")), ids(get("blocks")))
+		return e.Add(node, get("role"), get("title"), get("description"), get("proof"), get("size"), get("persona"), get("review"), ids(get("needs")), ids(get("blocks")), get("repo"), get("base"))
 	case "spawn":
 		return e.Spawn(node, get("tool"))
 	case "space bind":
@@ -287,6 +305,9 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 	case "burn":
 		return e.Burn(node, get("reason"))
 	case "ask":
+		if target := get("repo-node"); target != "" {
+			return e.AskRepo(target, node)
+		}
 		return e.Ask(node, get("kind"))
 	case "answer":
 		return e.Answer(node, get("choice"), get("text"), yes("adopt"))

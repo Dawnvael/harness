@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,6 +176,9 @@ func (e *Engine) Answer(id, choice, text string, adopt bool) error {
 			return fmt.Errorf("%s has already been answered", id)
 		}
 		source := i.get("from")
+		if i.get("kind") == "repo-write" && (adopt || choice != "approve" && choice != "deny") {
+			return errors.New("Repository write decisions require --choice approve or --choice deny")
+		}
 		reason := choice
 		if adopt {
 			field := i.get("field")
@@ -236,8 +240,8 @@ func requireExecutable(bin string) error {
 	}
 	return nil
 }
-func (e *Engine) runProof(work string, p proof, timeout int) (bool, string) {
-	if why := commandRefusal(p.argv, e.policy); why != "" {
+func (e *Engine) runProof(work string, p proof, timeout int, policy Policy, managedEnv []string) (bool, string) {
+	if why := commandRefusal(p.argv, policy); why != "" {
 		return false, why
 	}
 	bin := p.argv[0]
@@ -257,18 +261,24 @@ func (e *Engine) runProof(work string, p proof, timeout int) (bool, string) {
 		bin = resolved
 	}
 	env := []string{}
-	keys := e.policy.Proof.Env
+	keys := policy.Proof.Env
 	if runtime.GOOS == "windows" {
 		keys = unique(keys, "SystemRoot")
 	}
 	for _, k := range keys {
-		if v, ok := os.LookupEnv(k); ok {
+		if v, ok := os.LookupEnv(k); ok && !strings.HasPrefix(strings.ToUpper(k), "HV_WT_") {
 			env = append(env, k+"="+v)
 		}
 	}
+	argv := p.argv[1:]
+	if e.workspace != nil && len(e.workspace.Launcher) > 0 {
+		env = append(env, "HV_WORKSPACE="+e.project, "HV_WORKDIR="+work, "HV_ROLE=proof")
+		argv = append(slices.Clone(e.workspace.Launcher[1:]), append([]string{bin}, argv...)...)
+		bin = e.workspace.Launcher[0]
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout)*time.Second)
 	defer cancel()
-	r, err := run(ctx, work, env, bin, p.argv[1:]...)
+	r, err := run(ctx, work, append(env, managedEnv...), bin, argv...)
 	if err != nil {
 		return false, err.Error()
 	}
@@ -303,7 +313,7 @@ func (e *Engine) deferredProofs(children []issue, frame int) ([]string, error) {
 	return proofs, nil
 }
 
-func (e *Engine) verify(i issue, r Report, deferred []string, log *strings.Builder) (bool, string, error) {
+func (e *Engine) verify(i issue, r Report, deferred []string, snapshot proofWorkspace, policy Policy, log *strings.Builder) (bool, string, error) {
 	p, err := checkProof(r, i.role(), fallback(i.get("proof"), "ran"))
 	if err != nil {
 		return false, "", err
@@ -312,14 +322,14 @@ func (e *Engine) verify(i issue, r Report, deferred []string, log *strings.Build
 		return false, "Reported verdict: " + r.Verdict, nil
 	}
 	if r.Verdict == "hypothesis" {
-		if why := commandRefusal(p.argv, e.policy); why != "" {
+		if why := commandRefusal(p.argv, policy); why != "" {
 			fmt.Fprintf(log, "hypothesis %s -> refused: %s\n", r.Proof, why)
 			return false, why, nil
 		}
 		fmt.Fprintf(log, "hypothesis %s -> deferred\n", r.Proof)
 		return true, "Hypothesis recorded; its proof will run during parent acceptance", nil
 	}
-	work := i.get("workdir")
+	work := fallback(snapshot.dir, i.get("workdir"))
 	if !directory(work) {
 		return false, "The node has no available working directory", nil
 	}
@@ -337,7 +347,7 @@ func (e *Engine) verify(i issue, r Report, deferred []string, log *strings.Build
 			return false, why, nil
 		}
 	} else {
-		ok, out := e.runProof(work, p, timeout)
+		ok, out := e.runProof(work, p, timeout, policy, snapshot.env())
 		fmt.Fprintf(log, "ran %s -> %s\n", r.Proof, out)
 		if !ok {
 			return false, fallback(textLines(out)[0], "The proof command failed"), nil
@@ -351,7 +361,7 @@ func (e *Engine) verify(i issue, r Report, deferred []string, log *strings.Build
 		if p.kind != "ran" {
 			return false, "", errors.New("Deferred verification requires a command")
 		}
-		ok, out := e.runProof(work, p, timeout)
+		ok, out := e.runProof(work, p, timeout, policy, snapshot.env())
 		fmt.Fprintf(log, "deferred %s -> %s\n", line, out)
 		if !ok {
 			return false, "The hypothesis did not hold: " + line, nil
@@ -450,15 +460,55 @@ func (e *Engine) Accept(id string) error {
 		}
 		var commit string
 		var delayed []string
+		var inputs map[string]workspaceInput
+		var snapshot proofWorkspace
+		repo, err := e.repo(i)
+		if err != nil {
+			return err
+		}
 		if r.Verdict == "VERIFIED" {
-			commit, err = cleanHead(i.get("workdir"))
-			if err != nil {
-				return materialBlocked(id, "commit under verification", err)
+			gitProof := e.workspace == nil || repo.Path != "" || i.get("target_bead") != ""
+			if e.workspace != nil && gitProof {
+				if i.get("target_bead") != "" {
+					target, err := e.ledger.show(i.get("target_bead"))
+					if err != nil {
+						return err
+					}
+					repo, err = e.repo(target)
+					if err != nil {
+						return err
+					}
+				}
+				if err := e.checkWorkspaceProofCheckout(i, repo, need); err != nil {
+					return err
+				}
+			}
+			if gitProof {
+				commit, err = cleanHead(i.get("workdir"))
+				if err != nil {
+					return materialBlocked(id, "commit under verification", err)
+				}
 			}
 			if i.role() == "owner" {
 				children, err := e.children(i.ID)
 				if err != nil {
 					return err
+				}
+				if e.workspace != nil {
+					if i.has("hv:need") {
+						inputs, err = e.workspaceInputs(i, children)
+						if err != nil {
+							return err
+						}
+						var cleanup func()
+						snapshot, cleanup, err = e.proofSnapshots(inputs, e.workspace.Primary)
+						if err != nil {
+							return materialBlocked(id, "workspace proof snapshots", err)
+						}
+						defer cleanup()
+					} else if err := e.checkWorkspaceChildren(i, children, a.Frame, commit); err != nil {
+						return err
+					}
 				}
 				if err := checkTakenReviews(i, children, a.Frame, commit); err != nil {
 					return err
@@ -469,13 +519,38 @@ func (e *Engine) Accept(id string) error {
 				}
 			}
 		}
+
 		var log strings.Builder
 		fmt.Fprintf(&log, "# %s accept %s by %s attempt %s\n%s\n", time.Now().Format(time.RFC3339), id, fallback(e.actor, "human operator"), a.ID, r.header())
-		ok, why, err := e.verify(i, r, delayed, &log)
+		for _, name := range sortedRepoNames(inputs) {
+			fmt.Fprintf(&log, "input %s %s\n", name, inputs[name].Commit)
+		}
+		ok, why, err := e.verify(i, r, delayed, snapshot, e.policyFor(repo), &log)
 		if err != nil {
 			return err
 		}
+		if ok && inputs != nil {
+			if err := snapshot.recheck(inputs); err != nil {
+				return err
+			}
+			children, err := e.children(i.ID)
+			if err != nil {
+				return err
+			}
+			latest, err := e.workspaceInputs(i, children)
+			if err != nil {
+				return err
+			}
+			if !maps.Equal(inputs, latest) {
+				return &Outcome{Waiting, "Repository deliveries changed while the proof ran"}
+			}
+		}
 		if ok && commit != "" {
+			if e.workspace != nil {
+				if err := e.checkWorkspaceProofCheckout(i, repo, need); err != nil {
+					return err
+				}
+			}
 			head, err := cleanHead(i.get("workdir"))
 			if err != nil || head != commit {
 				return &Outcome{Waiting, "The worktree or HEAD changed during verification; this attempt was not accepted"}
@@ -484,7 +559,7 @@ func (e *Engine) Accept(id string) error {
 		review := acceptanceReceipt{AttemptID: a.ID, State: "rejected", Commit: "", At: receiptTime()}
 		result := "REJECTED"
 		if ok {
-			result, review.State, review.Commit = "ACCEPTED", "accepted", commit
+			result, review.State, review.Commit, review.Inputs = "ACCEPTED", "accepted", commit, inputs
 			if r.Verdict == "hypothesis" {
 				review.State = "hypothesis_deferred"
 			}
@@ -524,7 +599,11 @@ func (e *Engine) Accept(id string) error {
 			e.hc.kill(t.Address)
 		}
 		if ok {
-			return e.say(Data{"accepted": id, "attempt_id": a.ID, "verdict": r.Verdict, "why": why})
+			out := Data{"accepted": id, "attempt_id": a.ID, "verdict": r.Verdict, "why": why}
+			if inputs != nil {
+				out["inputs"] = inputs
+			}
+			return e.say(out)
 		}
 		fails := meta["hv_fail_count"].(int)
 		if err := e.say(Data{"rejected": id, "attempt_id": a.ID, "why": why, "fail_count": fails, "exhausted": fails >= e.policy.MaxFailures}); err != nil {
@@ -626,9 +705,56 @@ func (e *Engine) Merge(id string) error {
 			return err
 		}
 		target := p.get("workdir")
-		if !directory(target) {
-			return errors.New("The parent has no available working directory")
+		laneDelivery := e.workspace != nil && i.get("lane") == "yes"
+		if e.workspace != nil {
+			repo, err := e.repo(i)
+			if err != nil {
+				return err
+			}
+			need, err := e.ledger.show(root(id))
+			if err != nil {
+				return err
+			}
+			if err := e.checkRepoWrite(i, need, repo); err != nil {
+				return err
+			}
+			expectedDir, expectedBranch := e.nodePaths(i)
+			if !samePath(dir, expectedDir) || b != expectedBranch {
+				return errors.New("Node does not have its expected managed worktree")
+			}
+			if err := e.validateManagedBranch(repo, b); err != nil {
+				return err
+			}
+			if directory(dir) || laneDelivery {
+				if err := e.validateCheckout(repo, dir, b); err != nil {
+					return err
+				}
+			}
+			if laneDelivery {
+				if !p.has("hv:need") {
+					return errors.New("A repository delivery must belong directly to its Epic")
+				}
+				target = dir
+			} else {
+				if p.get("repo") != i.get("repo") {
+					return errors.New("Cannot merge changes across repositories")
+				}
+				if err := e.validateCheckout(repo, target, p.get("branch")); err != nil {
+					return err
+				}
+				if head, err := mergeHead(target); err != nil {
+					return err
+				} else if head == "" {
+					if _, err := cleanHead(target); err != nil {
+						return fmt.Errorf("Receiving worktree is not clean: %w", err)
+					}
+				}
+			}
 		}
+		if !directory(target) {
+			return errors.New("The receiving worktree is not available")
+		}
+
 		mergeRef, err := git(target, "rev-parse", "--verify", "refs/heads/"+b)
 		if err != nil {
 			return err
@@ -667,6 +793,15 @@ func (e *Engine) Merge(id string) error {
 				}
 			}
 		}
+		if laneDelivery {
+			if !hasTrackedAttempt(i) {
+				return errors.New("Repository delivery has no acceptance receipt")
+			}
+			if err := e.ledger.update(id, change{meta: Data{"hv_merged": true, "hv_delivered_commit": mergeRef}, note: "DELIVERED " + i.get("repo") + " " + mergeRef}); err != nil {
+				return err
+			}
+			return e.say(Data{"delivered": id, "repo": i.get("repo"), "commit": mergeRef})
+		}
 		if err := mergeCommit(target, b, mergeRef); err != nil {
 			return err
 		}
@@ -700,9 +835,13 @@ func (e *Engine) Reopen(id string) error {
 			return err
 		}
 		if err := reopenStale(i, frameRevision(need)); err != nil {
-			return err
+			a, _ := currentAttempt(i)
+			r, ok := currentAcceptance(i, a)
+			if e.workspace == nil || i.get("lane") != "yes" || i.Status != "closed" || i.has("hv:burned") || !ok || r.State != "accepted" {
+				return err
+			}
 		}
-		if err := e.ledger.update(id, change{status: "open", meta: Data{"hv_merged": false}, note: "REOPENED for verification under the current frame"}); err != nil {
+		if err := e.ledger.update(id, change{status: "open", meta: Data{"hv_merged": false, "hv_delivered_commit": ""}, note: "REOPENED for verification under the current frame"}); err != nil {
 			return err
 		}
 		return e.say(Data{"reopened": id, "frame_revision": frameRevision(need)})
@@ -746,8 +885,29 @@ func (e *Engine) Burn(id, reason string) error {
 		for j := len(nodes) - 1; j >= 0; j-- {
 			n := nodes[j]
 			b, dir := n.get("branch"), n.get("workdir")
-			if b != "" && dir != "" && filepath.Dir(dir) == filepath.Join(e.project, ".worktrees") {
-				_ = removeWorktree(e.project, dir, b, true)
+			if b != "" && dir != "" {
+				if e.workspace != nil {
+					r, err := e.repo(n)
+					if err != nil {
+						return err
+					}
+					expectedDir, expectedBranch := e.nodePaths(n)
+					if samePath(dir, expectedDir) && b == expectedBranch && (exists(dir) || hasBranch(r.Path, b)) {
+						if err := e.validateManagedBranch(r, b); err != nil {
+							return err
+						}
+						if exists(dir) {
+							if err := e.validateCheckout(r, dir, b); err != nil {
+								return err
+							}
+						}
+						if err := removeWorktree(r.Path, dir, b, true); err != nil {
+							return err
+						}
+					}
+				} else if filepath.Dir(dir) == filepath.Join(e.project, ".worktrees") {
+					_ = removeWorktree(e.project, dir, b, true)
+				}
 			}
 			if n.Status != "closed" {
 				if err := e.ledger.close(n.ID, "burned: "+reason, true); err != nil {

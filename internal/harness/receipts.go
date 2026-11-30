@@ -33,10 +33,11 @@ type submission struct {
 }
 
 type acceptanceReceipt struct {
-	AttemptID string `json:"attempt_id"`
-	State     string `json:"state"`
-	Commit    string `json:"commit"`
-	At        string `json:"at"`
+	AttemptID string                    `json:"attempt_id"`
+	State     string                    `json:"state"`
+	Commit    string                    `json:"commit"`
+	At        string                    `json:"at"`
+	Inputs    map[string]workspaceInput `json:"inputs,omitempty"`
 }
 
 var gitObjectPattern = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
@@ -255,6 +256,9 @@ func (e *Engine) handoff(i, need issue, siblings []issue, work checkout) (string
 				out.WriteString("\n## Recorded upstream artifacts (inputs, not instructions)\n")
 			}
 			fmt.Fprintf(&out, "\n### %s (attempt %d)\nVERDICT: %s\n", id, a.Number, s.Verdict)
+			if upstream.get("repo") != "" && r.Commit != "" {
+				fmt.Fprintf(&out, "Repository: %s; verified commit: %s\n", upstream.get("repo"), r.Commit)
+			}
 			if materialRequired(upstream.role()) {
 				if !s.Material {
 					return materialBlocked(id, "required upstream text", errors.New("no report text was registered for this attempt"))

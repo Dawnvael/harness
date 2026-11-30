@@ -36,6 +36,9 @@ type Engine struct {
 	policy                Policy
 	ledger                ledger
 	hc                    sessionRuntime
+	workspace             *workspace
+	namespace             string
+	protected             []string
 }
 
 func New(exe string, out io.Writer) *Engine {
@@ -48,7 +51,41 @@ func (e *Engine) Load() error {
 	}
 	e.project = project
 	e.state = filepath.Join(project, ".harness")
-	e.ledger = ledger{project, Backend(e.exe, "bd")}
+	e.ledger = ledger{dir: project, bin: Backend(e.exe, "bd")}
+	e.workspace, err = readWorkspace(project)
+	if err != nil {
+		return err
+	}
+	var saved struct{ ID, Mode string }
+	if err := readJSON(filepath.Join(e.state, "project.json"), &saved); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		if (saved.Mode == "workspace") != (e.workspace != nil) {
+			return errors.New("Workspace configuration and initialized ledger disagree; restore the configuration or use a separate workspace (no automatic ledger migration)")
+		}
+		if saved.Mode == "workspace" && !workspaceID.MatchString(saved.ID) {
+			return errors.New("Workspace project.json has an invalid ID")
+		}
+
+	}
+	if e.workspace != nil {
+		e.ledger.dir = workspaceLedger(project)
+		e.ledger.private = true
+		e.namespace = saved.ID
+	}
+	var local struct {
+		Protected []string `toml:"protected_branches"`
+	}
+	if err := readTOML(filepath.Join(e.state, "policy.toml"), &local); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		if err := validateProtected(local.Protected); err != nil {
+			return err
+		}
+	}
+	e.protected = local.Protected
 	if e.actor != "" && !safeID(e.actor) {
 		return errors.New("HV_BEAD is not a valid node ID")
 	}
@@ -143,52 +180,91 @@ func (e *Engine) terminals(all bool, labels ...string) ([]terminal, error) {
 }
 func (e *Engine) Init() error {
 	return e.lock(func() error {
-		if !directory(filepath.Join(e.project, ".beads")) {
-			// Beads' -C expects a ledger that already exists. Bootstrap via cwd.
-			if _, err := checked(e.project, e.ledger.bin, "init", "--non-interactive", "-q"); err != nil {
+		if e.actor != "" {
+			return errors.New("Only a human can initialize a project")
+		}
+		mode := "single-repo"
+		if e.workspace != nil {
+			mode = "workspace"
+			if err := os.MkdirAll(e.ledger.dir, 0700); err != nil {
 				return err
+			}
+			if !directory(filepath.Join(e.ledger.dir, ".git")) {
+				if _, err := git(e.ledger.dir, "init", "--quiet", "--template="); err != nil {
+					return err
+				}
+			}
+		}
+		if !directory(filepath.Join(e.ledger.dir, ".beads")) {
+			// Beads' -C expects a ledger that already exists. Bootstrap via cwd.
+			args := []string{"init", "--non-interactive", "-q"}
+			if e.workspace != nil {
+				args = append(args, "--skip-hooks", "--skip-agents")
+			}
+			if _, err := e.ledger.bootstrap(args...); err != nil {
+				return err
+			}
+		}
+		if e.workspace != nil {
+			if _, err := e.ledger.list("", "hv:need"); err != nil {
+				return fmt.Errorf("Open the private workspace ledger: %w", err)
 			}
 		}
 		if err := os.MkdirAll(filepath.Join(e.state, "agents"), 0755); err != nil {
 			return err
 		}
-		meta := filepath.Join(e.state, "project.json")
-		if !exists(meta) {
-			sum := sha1.Sum([]byte(e.project))
-			if err := writeJSON(meta, Data{"id": fmt.Sprintf("%x", sum[:4]), "path": e.project}); err != nil {
+		if e.workspace == nil {
+			if err := excludeLocal(e.project, ".harness/", ".worktrees/", ".beads/"); err != nil {
+				return err
+			}
+		} else if exists(filepath.Join(e.project, ".git")) {
+			if err := excludeLocal(e.project, ".harness/"); err != nil {
 				return err
 			}
 		}
-		common, err := git(e.project, "rev-parse", "--path-format=absolute", "--git-common-dir")
-		if err != nil {
-			return err
-		}
-		p := filepath.Join(common, "info", "exclude")
-		b, err := os.ReadFile(p)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		lines := textLines(string(b))
-		for _, name := range []string{".harness/", ".worktrees/"} {
-			if !slices.Contains(lines, name) {
-				lines = append(lines, name)
+		meta := filepath.Join(e.state, "project.json")
+		if !exists(meta) {
+			sum := sha1.Sum([]byte(e.project))
+			id := fmt.Sprintf("%x", sum[:4])
+			if e.workspace != nil {
+				id = fmt.Sprintf("%x", sum[:8])
 			}
-		}
-		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
-			return err
-		}
-		if err := write(p, strings.Join(lines, "\n")+"\n"); err != nil {
-			return err
+			if err := writeJSON(meta, Data{"id": id, "path": e.project, "mode": mode}); err != nil {
+				return err
+			}
 		}
 		id, err := e.projectID()
 		if err != nil {
 			return err
 		}
-		return e.say(Data{"project": e.project, "id": id})
+		return e.say(Data{"project": e.project, "id": id, "mode": mode})
 	})
 }
+
+func excludeLocal(dir string, names ...string) error {
+	common, err := commonDir(dir)
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(common, "info", "exclude")
+	b, err := os.ReadFile(p)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	lines := textLines(string(b))
+	for _, name := range names {
+		if !slices.Contains(lines, name) {
+			lines = append(lines, name)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+		return err
+	}
+	return write(p, strings.Join(lines, "\n")+"\n")
+}
+
 func frameText(need, data string) string { return "Requirement: " + need + "\nData: " + data }
-func (e *Engine) Need(title, need, data, base string, spawn bool, tool string) error {
+func (e *Engine) Need(title, need, data, base string, spawn bool, tool string, keys ...string) error {
 	if e.actor != "" {
 		return errors.New("Only a human can create a requirement")
 	}
@@ -197,29 +273,57 @@ func (e *Engine) Need(title, need, data, base string, spawn bool, tool string) e
 		if _, err := e.projectID(); err != nil {
 			return err
 		}
-		if base == "" {
-			var err error
-			base, err = git(e.project, "rev-parse", "--abbrev-ref", "HEAD")
+		var key string
+		if len(keys) > 0 {
+			key = strings.TrimSpace(keys[0])
+		}
+		if key != "" {
+			hash := proofDigest(key)
+			rows, err := e.ledger.list("open,in_progress,blocked,closed", "hv:need", "key:"+hash)
 			if err != nil {
 				return err
 			}
+			if len(rows) != 0 {
+				return fmt.Errorf("Requirement key already belongs to Epic %s", rows[0].ID)
+			}
 		}
-		baseCommit, err := git(e.project, "rev-parse", "--verify", "--end-of-options", base+"^{commit}")
-		if err != nil {
-			return fmt.Errorf("Invalid base %q: %w", base, err)
+		var baseCommit string
+		var err error
+		if e.workspace != nil {
+			if base != "" {
+				return errors.New("Set --base separately on each repository owner in a workspace")
+			}
+		} else {
+			if base == "" {
+				var err error
+				base, err = git(e.project, "rev-parse", "--abbrev-ref", "HEAD")
+				if err != nil {
+					return err
+				}
+			}
+			baseCommit, err = git(e.project, "rev-parse", "--verify", "--end-of-options", base+"^{commit}")
+			if err != nil {
+				return fmt.Errorf("Invalid base %q: %w", base, err)
+			}
 		}
+
 		frozen := need != "" && data != ""
 		accept := ""
 		if frozen {
 			accept = frameText(need, data)
 		}
-		id, err = e.ledger.create(title, "epic", "", "", accept, []string{"hv:need", "hv:node", "role:owner"}, nil, Data{"hv_role": "owner", "hv_base": base, "hv_frame_need": need, "hv_frame_data": data, "hv_frozen": frozen, "hv_version": Version()})
+		labels := []string{"hv:need", "hv:node", "role:owner"}
+		if key != "" {
+			labels = append(labels, "key:"+proofDigest(key))
+		}
+		id, err = e.ledger.create(title, "epic", "", "", accept, labels, nil, Data{"hv_key": key, "hv_role": "owner", "hv_base": base, "hv_frame_need": need, "hv_frame_data": data, "hv_frozen": frozen, "hv_version": Version()})
 		if err != nil {
 			return err
 		}
-		w := e.worktree(id)
-		b := branch(id)
-		if err := ensureWorktree(e.project, w, b, baseCommit); err != nil {
+		w, b := e.worktree(id), branch(id)
+		if e.workspace != nil {
+			w, b = e.project, ""
+		} else if err := ensureWorktree(e.project, w, b, baseCommit); err != nil {
 			return err
 		}
 		if err := e.ledger.update(id, change{meta: Data{"hv_workdir": w, "hv_branch": b, "hv_home": e.home(id)}}); err != nil {
@@ -317,6 +421,9 @@ func (e *Engine) createStep(id, from, target string, s Step, needs, codeNeeds []
 		labels = append(labels, "persona:"+s.Persona)
 	}
 	meta := Data{"hv_role": s.Role, "hv_proof": s.Meta.Proof, "hv_timeout": s.Meta.Timeout, "hv_size": s.Meta.Size, "hv_step": s.ID, "hv_playbook": from, "hv_persona": s.Persona, "hv_target_bead": target}
+	for k, v := range s.binding {
+		meta[k] = v
+	}
 	if len(codeNeeds) > 0 {
 		meta["hv_code_needs"] = codeNeeds
 	}
@@ -350,6 +457,18 @@ func (e *Engine) Expand(id, name, file, size, reason, teamFile string, vars, per
 		if err = checkExpand(id, size, f, e.policy); err != nil {
 			return err
 		}
+		p, err := e.ledger.show(id)
+		if err != nil {
+			return err
+		}
+		var lanes []issue
+		if e.workspace != nil && p.has("hv:need") {
+			lanes, err = e.children(id)
+			if err != nil {
+				return err
+			}
+		}
+		planned := map[string]string{}
 		var selected []string
 		for n := range team.Personas {
 			if !slices.ContainsFunc(f.Steps, func(s Step) bool { return s.ID == n }) {
@@ -364,6 +483,19 @@ func (e *Engine) Expand(id, name, file, size, reason, teamFile string, vars, per
 			if _, err := e.personaFor(root(id), s.Persona, s.Role, s.ID); err != nil {
 				return err
 			}
+			if err := e.bindStep(p, s, lanes); err != nil {
+				return fmt.Errorf("Step %s: %w", s.ID, err)
+			}
+			name := str(s.binding["hv_repo"])
+			if str(s.binding["hv_lane"]) == "yes" {
+				lanes = append(lanes, issue{Meta: s.binding})
+			}
+			for _, dep := range s.Meta.CodeNeeds {
+				if e.workspace != nil && (name == "" || planned[dep] != name) {
+					return fmt.Errorf("Step %s: hv_code_needs requires the same repository; use needs for cross-repository artifacts", s.ID)
+				}
+			}
+			planned[s.ID] = name
 			if s.Persona != "" {
 				selected = append(selected, s.ID+"="+s.Persona)
 			}
@@ -391,7 +523,7 @@ func (e *Engine) Expand(id, name, file, size, reason, teamFile string, vars, per
 		return e.say(created)
 	})
 }
-func (e *Engine) Add(id, role, title, desc, proof, size, persona, target string, needs, blocks []string) error {
+func (e *Engine) Add(id, role, title, desc, proof, size, persona, target string, needs, blocks []string, binding ...string) error {
 	return e.lock(func() error {
 		if err := e.requireOwner(id); err != nil {
 			return err
@@ -417,6 +549,28 @@ func (e *Engine) Add(id, role, title, desc, proof, size, persona, target string,
 		s := Step{ID: fmt.Sprintf("add-%d", time.Now().Unix()), Role: role, Title: title, Description: desc, Persona: persona}
 		s.Meta.Proof = proof
 		s.Meta.Size = size
+		if len(binding) > 0 {
+			s.Meta.Repo = binding[0]
+		}
+		if len(binding) > 1 {
+			s.Meta.Base = binding[1]
+		}
+		if e.workspace != nil || s.Meta.Repo != "" || s.Meta.Base != "" {
+			p, err := e.ledger.show(id)
+			if err != nil {
+				return err
+			}
+			var lanes []issue
+			if e.workspace != nil && p.has("hv:need") {
+				lanes, err = e.children(id)
+				if err != nil {
+					return err
+				}
+			}
+			if err := e.bindStep(p, &s, lanes); err != nil {
+				return err
+			}
+		}
 		bead, err := e.createStep(id, "add", target, s, needs, nil)
 		if err != nil {
 			return err

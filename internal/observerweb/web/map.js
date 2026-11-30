@@ -4,7 +4,7 @@ const state = {token: '', route: {}, epoch: 0, graph: null, node: null, decision
 const roles = {owner: 'Owner', planner: 'Planner', checker: 'Checker', worker: 'Worker'};
 const ledger = {open: 'Open', closed: 'Closed', in_progress: 'In progress', blocked: 'Blocked', deferred: 'Deferred', tombstone: 'Deleted'};
 const acceptance = {pending: 'Pending acceptance', accepted: 'Accepted', hypothesis_deferred: 'Hypothesis recorded; verification pending', rejected: 'Attempt rejected', unknown: 'Acceptance unknown'};
-const integration = {not_recorded: 'Integration not recorded', merged_to_parent: 'Merged into parent', not_applicable: 'No separate merge', unknown: 'Integration unknown'};
+const integration = {not_recorded: 'Integration not recorded', merged_to_parent: 'Merged into parent', delivered_to_epic: 'Delivered to Epic', not_applicable: 'No separate merge', unknown: 'Integration unknown'};
 const runtime = {live: 'Session online', not_live: 'Recorded session offline', taken: 'Taken by the owner', unassigned: 'No session assigned', unknown: 'Session status unknown'};
 const report = {present: 'Current report available', absent: 'No report text attached', disabled: 'Report text registered; excerpts disabled', unknown: 'Report availability unknown'};
 const material = {'current-report': 'Current report', 'proof-log': 'Verification log'};
@@ -320,6 +320,7 @@ function nodeStatus(n, graph, nodes, children) {
   if (blockers.length) return ['!', 'Waiting for prerequisites'];
   if (n.frame_stale) return ['!', 'Based on an outdated frame'];
   if (n.integration === 'merged_to_parent') return ['✓', 'Merged into parent'];
+  if (n.integration === 'delivered_to_epic') return ['✓', 'Delivered to Epic'];
   if (n.acceptance === 'accepted') {
     if (graph.relations.some(e => e.type === 'reviews' && e.to.id === n.id && nodes.has(e.from.id) && (nodes.get(e.from.id).ledger_status !== 'closed' || nodes.get(e.from.id).disposition === 'burned'))) return ['!', 'Accepted; review pending'];
     return ['✓', n.integration === 'not_recorded' ? 'Accepted; integration not recorded' : 'Accepted'];
@@ -502,7 +503,7 @@ function nodeView(detail, nodes, decisions, base) {
   const dl = el('dl');
   addPairs(dl, [
     ['Ledger', ledger[n.ledger_status] || n.ledger_status],
-    ['Acceptance', acceptance[n.acceptance]], ['Integration', integration[n.integration]],
+    ['Repository', n.repository], ['Acceptance', acceptance[n.acceptance]], ['Integration', integration[n.integration]],
     ['Session', runtime[detail.runtime.state]],
     ['Current submission', detail.report.attempt_number ? `Attempt ${detail.report.attempt_number} · ${detail.report.submission_state === 'submitted' ? 'Submitted' : 'Not submitted'}` : null],
     ['Dispatch frame', n.frame_stale ? 'Outdated; recheck required' : null],

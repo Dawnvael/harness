@@ -13,7 +13,7 @@
 
 | Layer | Responsibility | Implementation |
 |---|---|---|
-| Ledger | Requirements, nodes, dependencies, decisions, submissions, and acceptance records | Beads, in each project's `.beads/` |
+| Ledger | Requirements, nodes, dependencies, decisions, submissions, and acceptance records | One Beads ledger per project or workspace |
 | Runtime | Long-lived terminals and their parent-child relationships | herdr-core, via `hc run` |
 | Orchestration | Validate and execute changes to the work graph, dispatch, acceptance, and merge | The `hv` Go CLI |
 
@@ -45,7 +45,7 @@ playbooks/*.formula.toml   slice, feature, bugfix, data-change, spike (Beads For
 scripts/                   Cross-platform packaging and macOS distribution verification
 ```
 
-In managed repositories, `hv` excludes `.harness/` and `.worktrees/` through `.git/info/exclude`:
+For a [multi-repository workspace](docs/workspaces.md), use one Beads ledger and one Epic per requirement, even when the workspace root is not a Git repository. In a single-repository project, `hv` locally excludes `.beads/`, `.harness/` and `.worktrees/` through `.git/info/exclude`:
 
 ```text
 <project>/.harness/project.json

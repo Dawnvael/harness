@@ -138,10 +138,41 @@ func (i issue) blockers() []string {
 	return ids
 }
 
-type ledger struct{ dir, bin string }
+type ledger struct {
+	dir, bin string
+	private  bool
+}
 
+func privateBeadsEnv(env []string) []string {
+	return slices.DeleteFunc(env, func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		key = strings.ToUpper(key)
+		return strings.HasPrefix(key, "BEADS_") || strings.HasPrefix(key, "BD_") ||
+			key == "GIT_DIR" || key == "GIT_WORK_TREE" || key == "GIT_COMMON_DIR" || key == "GIT_INDEX_FILE"
+	})
+}
+
+func (b ledger) exec(dir string, args ...string) (string, error) {
+	if !b.private {
+		return checked(dir, b.bin, args...)
+	}
+	r, err := run(context.Background(), dir, privateBeadsEnv(os.Environ()), b.bin, args...)
+	if err != nil {
+		return "", err
+	}
+	if r.code != 0 {
+		return "", fmt.Errorf("bd %s failed (%d): %s", args[0], r.code, r.detail())
+	}
+	return strings.TrimSpace(r.stdout), nil
+}
+
+func (b ledger) bootstrap(args ...string) (string, error) { return b.exec(b.dir, args...) }
 func (b ledger) call(args ...string) (string, error) {
-	return checked("", b.bin, append([]string{"-C", b.dir}, args...)...)
+	dir := ""
+	if b.private {
+		dir = b.dir
+	}
+	return b.exec(dir, append([]string{"-C", b.dir}, args...)...)
 }
 func (b ledger) query(out any, args ...string) error {
 	s, err := b.call(append(args, "--json")...)
@@ -498,11 +529,22 @@ func removeWorktree(from, where, b string, force bool) error {
 }
 func detectProject() (string, error) {
 	if v := os.Getenv("HV_PROJECT"); v != "" {
-		return filepath.Abs(v)
+		return canonical(v)
 	}
 	p, err := os.Getwd()
 	if err != nil {
 		return "", err
+	}
+	for here := p; ; here = filepath.Dir(here) {
+		if _, err := os.Lstat(filepath.Join(here, filepath.FromSlash(workspaceFile))); !errors.Is(err, os.ErrNotExist) {
+			if err != nil {
+				return "", err
+			}
+			return canonical(here)
+		}
+		if filepath.Dir(here) == here {
+			break
+		}
 	}
 	common, err := git(p, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {

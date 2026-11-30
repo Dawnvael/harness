@@ -143,7 +143,17 @@ func (e *Engine) Tree(id string) error {
 					term = t.Address + ":" + t.Name
 				}
 			}
-			parts := []string{strings.Repeat("  ", depth(i.ID)) + i.ID, fallback(i.role(), "-"), i.Status, i.get("verdict"), term, marks(i, true), i.Title}
+			var repo string
+			if name := i.get("repo"); name != "" {
+				repo = "repo:" + name
+			}
+			parts := []string{strings.Repeat("  ", depth(i.ID)) + i.ID, fallback(i.role(), "-"), repo, i.Status, i.get("verdict"), term, marks(i, true), i.Title}
+			if order, ok := metaRecord[[]string](i, "hv_release_order"); ok && parent(i.ID) == "" {
+				results, _ := metaRecord[map[string]releaseResult](i, "hv_release_results")
+				a, _ := currentAttempt(i)
+				r, _ := currentAcceptance(i, a)
+				parts = append(parts, "publication:"+publicationState(order, results, r.Inputs))
+			}
 			parts = slices.DeleteFunc(parts, func(s string) bool { return s == "" })
 			result = append(result, strings.Join(parts, "  "))
 		}

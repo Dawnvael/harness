@@ -130,6 +130,8 @@ Ask "How far along are we?" or "Is there anything I need to decide?" in the curr
 
 **Implementation.** The native Go CLI embeds configuration and skills. There is no persistent conductor process. Each command reads state, checks the rules, executes, and exits. Writes take `.harness/lock` first. Persistent state lives in Beads, `hc`, Git, and local files.
 
+For a requirement that modifies more than one independent Git repository, see [Workspace projects](workspaces.md).
+
 ### Commands for the agent in the current session
 
 These commands are for an unassigned session, not a checklist for the user. The agent confirms decisions in conversation and acts within the resulting authorization.
@@ -137,7 +139,7 @@ These commands are for an unassigned session, not a checklist for the user. The 
 | Command | Purpose |
 |---|---|
 | `hv init` | Enable hv in the current project. |
-| `hv need <title> [--need-line] [--data-line] [--base branch] [--spawn] [--tool claude\|fake]` | Create the Epic, integration branch `hv/<need>`, and worktree. `--spawn` starts the root owner immediately. |
+| `hv need <title> [--need-line] [--data-line] [--base branch] [--spawn] [--tool claude\|fake]` | Create one Epic. Single-repository projects also create the integration branch `hv/<need>` and worktree immediately. `--spawn` starts the root owner. |
 | `hv tree [need]` | Show the task tree, node roles and states, verdicts, live terminals, labels, and pending decisions. |
 | `hv inbox` | List decisions awaiting you, including framing changes and irreversible actions. |
 | `hv answer <decision> --choice <choice> [--adopt] [--text new-statement]` | Record an answer. On a framing change, `--adopt` accepts the new statement and updates the requirement. The conductor notifies the requesting node and its parent. |
@@ -154,7 +156,7 @@ These commands are for an unassigned session, not a checklist for the user. The 
 |---|---|---|
 | `hv frame <need> --need-line … --data-line …` | Root owner, once; the human can change it thereafter | State and freeze the two statements. |
 | `hv expand <self> --playbook\|--file … --size … --reason … [--var k=v] [--team file] [--persona step=persona]` | Node owner | Expand children from a playbook. |
-| `hv add <self> --role … --title … [--persona] [--review sibling] [--needs] [--blocks]` | Node owner | Add a child. Use `--review` for a review step. |
+| `hv add <self> --role … --title … [--persona] [--review sibling] [--needs] [--blocks]` | Node owner | Add a child. Use `--review` for a review step, or `--repo NAME [--base REF]` for a workspace repository owner. |
 | `hv spawn <child> [--tool]` | Direct parent | Start a new agent for the child. |
 | `hv take <worker-child>` | Direct parent (owner) | Take on the implementation step personally. |
 | `hv report --verdict … --proof … --premise … --meaning … --principles … --note … [--body-file] [--node --attempt]` | Node or owner who took the work | Register a submission for this attempt. `take` returns the assigned step's attempt ID. |
