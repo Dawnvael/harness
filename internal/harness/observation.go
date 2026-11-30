@@ -291,16 +291,19 @@ func (o *Observer) localNeed(ctx context.Context, id string) (issue, error) {
 	if !mapID(id) {
 		return issue{}, ErrMapInvalid
 	}
-	issues, err := o.ledger.needs(ctx)
+	rows, err := o.ledger.rows(ctx, []string{id})
 	if err != nil {
 		return issue{}, ErrMapUnavailable
 	}
-	for _, i := range issues {
-		if i.ID == id && i.has("hv:need") && i.has("hv:node") {
-			return i, nil
-		}
+	return mapNeedRow(rows, id)
+}
+
+func mapNeedRow(rows map[string]issue, id string) (issue, error) {
+	i := rows[id]
+	if i.ID != id || !i.has("hv:need") || !i.has("hv:node") {
+		return issue{}, ErrMapNotFound
 	}
-	return issue{}, ErrMapNotFound
+	return i, nil
 }
 
 // The engine only permits owners to create children. Query their configured
@@ -582,10 +585,11 @@ func (o *Observer) resolveNode(ctx context.Context, needID, nodeID string) (issu
 	if !mapID(needID) || !mapID(nodeID) {
 		return issue{}, "", false, 0, ErrMapInvalid
 	}
-	if _, err := o.localNeed(ctx, needID); err != nil {
-		return issue{}, "", false, 0, err
+	rows, err := o.ledger.rows(ctx, unique([]string{needID}, nodeID))
+	if err != nil {
+		return issue{}, "", false, 0, ErrMapUnavailable
 	}
-	rows, err := o.ledger.rows(ctx, []string{nodeID})
+	need, err := mapNeedRow(rows, needID)
 	if err != nil {
 		return issue{}, "", false, 0, err
 	}
@@ -624,6 +628,10 @@ func (o *Observer) resolveNode(ctx context.Context, needID, nodeID string) (issu
 		}
 		if i.ID == nodeID {
 			firstParent = p
+		}
+		if p == needID {
+			i = need
+			continue
 		}
 		rows, err := o.ledger.rows(ctx, []string{p})
 		if err != nil {

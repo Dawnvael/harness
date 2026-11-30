@@ -51,6 +51,47 @@ func (e *Engine) subtree(id string) ([]issue, error) {
 	}
 	return out, nil
 }
+
+// treeNodes is for display only. Workflow operations like burn still walk
+// the full subtree, including unexpected children below leaf roles.
+func (e *Engine) treeNodes(id string) ([]issue, error) {
+	root, err := e.ledger.show(id)
+	if err != nil {
+		return nil, err
+	}
+	var nodes []issue
+	seen := map[string]bool{}
+	var visit func(issue) error
+	visit = func(i issue) error {
+		if !safeID(i.ID) || seen[i.ID] {
+			return fmt.Errorf("Invalid or repeated node in tree: %q", i.ID)
+		}
+		seen[i.ID] = true
+		nodes = append(nodes, i)
+		if i.ID != id && slices.Contains([]string{"planner", "checker", "worker"}, i.role()) {
+			return nil
+		}
+		var children []issue
+		if err := e.ledger.query(&children, "list", "--parent", i.ID, "--all", "--label", "hv:node", "--limit", "0"); err != nil {
+			return err
+		}
+		slices.SortStableFunc(children, func(a, b issue) int { return slices.Compare(nodeOrder(a.ID), nodeOrder(b.ID)) })
+		for _, child := range children {
+			if !child.has("hv:node") || child.ParentID != "" && child.ParentID != i.ID {
+				continue
+			}
+			if err := visit(child); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := visit(root); err != nil {
+		return nil, err
+	}
+	return nodes, nil
+}
+
 func marks(i issue, withPrefix bool) string {
 	var flags []string
 	for _, l := range []string{"exhausted", "burned", "accepted"} {
@@ -88,7 +129,7 @@ func (e *Engine) Tree(id string) error {
 	}
 	var result []string
 	for _, id := range roots {
-		nodes, err := e.subtree(id)
+		nodes, err := e.treeNodes(id)
 		if err != nil {
 			return err
 		}

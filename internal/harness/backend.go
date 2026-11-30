@@ -181,6 +181,43 @@ func (b ledger) show(id string) (issue, error) {
 	}
 	return r, nil
 }
+
+// showMany reads full issue records, not list projections. A successful batch
+// may omit missing IDs; callers must check that each record they use is present.
+func (b ledger) showMany(ids []string) (map[string]issue, error) {
+	for _, id := range ids {
+		if !safeID(id) || strings.HasPrefix(id, "-") {
+			return nil, fmt.Errorf("Invalid node ID: %q", id)
+		}
+	}
+	out := make(map[string]issue, len(ids))
+	for start := 0; start < len(ids); start += 40 {
+		batch := ids[start:min(start+40, len(ids))]
+		if len(batch) == 1 {
+			row, err := b.show(batch[0])
+			if err != nil {
+				return nil, err
+			}
+			if row.ID != batch[0] {
+				return nil, fmt.Errorf("Beads returned %s for %s", row.ID, batch[0])
+			}
+			out[row.ID] = row
+			continue
+		}
+		var rows []issue
+		if err := b.query(&rows, append([]string{"show"}, batch...)...); err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if !slices.Contains(batch, row.ID) || out[row.ID].ID != "" {
+				return nil, fmt.Errorf("Beads returned an unexpected issue in batch: %q", row.ID)
+			}
+			out[row.ID] = row
+		}
+	}
+	return out, nil
+}
+
 func (b ledger) children(id string) ([]issue, error) {
 	var rows []issue
 	err := b.query(&rows, "children", id)

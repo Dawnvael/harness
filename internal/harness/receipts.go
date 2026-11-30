@@ -175,6 +175,48 @@ func (e *Engine) handoff(i, need issue, siblings []issue, work checkout) (string
 	}
 	var out strings.Builder
 	seen := map[string]bool{i.ID: true}
+	loaded := map[string]issue{}
+	prerequisites := func(node issue) []string {
+		var ids []string
+		for _, dep := range node.Dependencies {
+			id := fallback(dep.DependsOnID, dep.ID)
+			if fallback(dep.Type, dep.RawType) == "blocks" && !seen[id] && byID[id].ID != "" {
+				ids = append(ids, id)
+			}
+		}
+		return ids
+	}
+	// Child-list edges are prefetch hints, never proof of reachability. Walk
+	// the full show records below so missing hints cannot hide an upstream
+	// node, and extra hints cannot inject an unrelated sibling's artifacts.
+	prefetch := func(node issue) error {
+		var pending []string
+		queued := map[string]bool{}
+		add := func(row issue) {
+			for _, id := range prerequisites(row) {
+				if _, fetched := loaded[id]; !queued[id] && !fetched {
+					queued[id] = true
+					pending = append(pending, id)
+				}
+			}
+		}
+		add(node)
+		for j := 0; j < len(pending); j++ {
+			add(byID[pending[j]])
+		}
+		if len(pending) == 0 {
+			return nil
+		}
+		rows, err := e.ledger.showMany(pending)
+		if err != nil {
+			return err
+		}
+		for _, id := range pending {
+			// Also remember omitted rows, to avoid reissuing the same read.
+			loaded[id] = rows[id]
+		}
+		return nil
+	}
 	commits := map[string]string{}
 	var codeNeeds []string
 	var visit func(issue) error
@@ -182,15 +224,17 @@ func (e *Engine) handoff(i, need issue, siblings []issue, work checkout) (string
 		if needs, ok := metaRecord[[]string](node, "hv_code_needs"); ok {
 			codeNeeds = unique(codeNeeds, needs...)
 		}
-		for _, dep := range node.Dependencies {
-			id := fallback(dep.DependsOnID, dep.ID)
-			if dep.Type != "blocks" || seen[id] || byID[id].ID == "" {
+		if err := prefetch(node); err != nil {
+			return err
+		}
+		for _, id := range prerequisites(node) {
+			if seen[id] {
 				continue
 			}
 			seen[id] = true
-			upstream, err := e.ledger.show(id)
-			if err != nil {
-				return err
+			upstream := loaded[id]
+			if upstream.ID == "" {
+				return fmt.Errorf("Bead %s not found", id)
 			}
 			if err := visit(upstream); err != nil {
 				return err
