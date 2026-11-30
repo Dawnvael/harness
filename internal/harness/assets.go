@@ -108,10 +108,13 @@ func expandHome(p string) (string, error) {
 
 // InstallSkills exports real directories (no Windows symlink privilege needed).
 // Never overwrite another installation or user edits; a conflict is listed in the result.
-func (e *Engine) InstallSkills(target string, all, link, remove bool) error {
+func (e *Engine) InstallSkills(target string, all, link, remove, enableCollab bool) error {
 	target, err := expandHome(target)
 	if err != nil {
 		return err
+	}
+	if enableCollab && (e.actor != "" || filepath.Base(target) != "skills") {
+		return errors.New("--enable-collab requires the Claude Code user skills directory and a user-facing session")
 	}
 	if !remove {
 		if err = os.MkdirAll(target, 0755); err != nil {
@@ -211,7 +214,73 @@ func (e *Engine) InstallSkills(target string, all, link, remove bool) error {
 			return err
 		}
 	}
+	if enableCollab {
+		for _, name := range []string{"collab-init", "collab", "collab-maintain"} {
+			if !slices.ContainsFunc(result, func(row Data) bool {
+				return row["skill"] == name && (row["status"] == "installed" || row["status"] == "already installed")
+			}) {
+				return fmt.Errorf("Cannot enable collaboration: %s is missing or a different copy is already installed", name)
+			}
+		}
+		row, err := enableCollaboration(filepath.Dir(target))
+		if err != nil {
+			return err
+		}
+		result = append(result, row)
+	}
 	return e.say(result)
+}
+
+const collabStart = "<!-- hv:collab:start -->"
+const collabEnd = "<!-- hv:collab:end -->"
+const collabActivation = collabStart + "\n" +
+	"## Personal collaboration\n\n" +
+	"In a user-facing session (not an assigned `HV_BEAD` node), load the `collab` skill before starting work with the user, even outside Harness workflows. Reload when the working scope changes or the manual is updated. If the skill or `hv` is unavailable, continue normally. The manual describes preferences, not permissions.\n" + collabEnd
+
+func enableCollaboration(configDir string) (Data, error) {
+	path, err := collabPath(configDir, "CLAUDE.md", false)
+	if err != nil {
+		return nil, err
+	}
+	row := Data{"feature": "personal collaboration", "path": path, "status": "enabled"}
+	st, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return row, createCollabFile(path, collabActivation+"\n")
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	if strings.Contains(text, collabStart) || strings.Contains(text, collabEnd) {
+		if !strings.Contains(text, collabActivation) || strings.Count(text, collabStart) != 1 || strings.Count(text, collabEnd) != 1 {
+			return nil, fmt.Errorf("%s: existing collaboration instructions differ; review the marked block yourself", path)
+		}
+		row["status"] = "already enabled"
+		return row, nil
+	}
+	sep := ""
+	if len(raw) > 0 {
+		sep = "\n"
+		if !strings.HasSuffix(text, "\n") {
+			sep += "\n"
+		}
+	}
+	addition := sep + collabActivation + "\n"
+	if strings.Contains(string(raw), "\r\n") {
+		addition = strings.ReplaceAll(addition, "\n", "\r\n")
+	}
+	latest, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if string(latest) != string(raw) {
+		return nil, fmt.Errorf("%s changed during installation; rerun after reviewing it", path)
+	}
+	return row, replaceCollabFile(path, string(raw)+addition, st.Mode())
 }
 
 type launchConfig struct {

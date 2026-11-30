@@ -25,6 +25,7 @@ Runtime:  spawn wait inspect receipt tree serve space
 Handoff:  prime
 Decisions:  ask inbox answer
 Evolution:  personas retro promote
+Personal collaboration:  collab show | init | edit
 Maintenance:  doctor init install-skills link-skills version
 
 Run hv <command> --help for usage.
@@ -93,7 +94,10 @@ var specs = map[string]spec{
 	"personas":       {opts: textOptions("need"), project: true},
 	"retro":          {usage: "<epic>", min: 1, max: 1, project: true},
 	"promote":        {usage: "<file>", min: 1, max: 1, opts: []option{choice("kind", "", true, "persona", "playbook"), choice("to", "", true, "project", "global")}, bools: []string{"replace"}, project: true},
-	"install-skills": {usage: "<skills-directory>", min: 1, max: 1},
+	"install-skills": {usage: "<skills-directory>", min: 1, max: 1, bools: []string{"enable-collab"}},
+	"collab show":    {bools: []string{"details"}},
+	"collab init":    {opts: requiredOptions("file"), bools: []string{"global"}},
+	"collab edit":    {usage: "<rule-id>", min: 1, max: 1, opts: append(requiredOptions("revision"), choice("scope", "", true, "global", "local"), choice("operation", "", true, "set", "remove", "disable"), option{name: "file"})},
 	"link-skills":    {usage: "<skills-directory>", min: 1, max: 1, bools: []string{"all", "remove"}},
 	"inspect":        {usage: "<node>", min: 1, max: 1, intFlag: "lines", intDefault: 80, project: true},
 	"wait":           {intFlag: "timeout"},
@@ -152,6 +156,12 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		cmd, args = "release "+args[0], args[1:]
+	case "collab":
+		if len(args) == 0 || slices.Contains([]string{"--help", "-h", "help"}, args[0]) {
+			_, err := io.WriteString(stdout, "Usage: hv collab show | init [--global] --file FILE | edit <rule-id> --scope global|local --revision REV --operation set|remove|disable [--file FILE]\nUse --file - for standard input.\n")
+			return err
+		}
+		cmd, args = "collab "+args[0], args[1:]
 	case "space":
 		usage := "Usage: hv space bind <epic> <Space ID> | hv space unbind <epic>\n"
 		if len(args) == 0 || slices.Contains([]string{"--help", "-h", "help"}, args[0]) {
@@ -324,9 +334,15 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 	case "promote":
 		return e.Promote(node, get("kind"), get("to"), yes("replace"))
 	case "install-skills":
-		return e.InstallSkills(node, true, false, false)
+		return e.InstallSkills(node, true, false, false, yes("enable-collab"))
 	case "link-skills":
-		return e.InstallSkills(node, yes("all"), true, yes("remove"))
+		return e.InstallSkills(node, yes("all"), true, yes("remove"), false)
+	case "collab show":
+		return e.CollabShow(yes("details"))
+	case "collab init":
+		return e.CollabInit(yes("global"), get("file"))
+	case "collab edit":
+		return e.CollabEdit(node, get("scope"), get("revision"), get("operation"), get("file"))
 	case "inspect":
 		return e.Inspect(node, n)
 	case "wait":

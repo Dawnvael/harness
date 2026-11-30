@@ -1,9 +1,10 @@
 # Skill catalog
 
-`hv/.agents/skills/` is the single source for all 32 skills:
+`hv/.agents/skills/` is the single source for all 35 skills:
 
 | Category | Count | Origin | Model invocation |
 |---|---|---|---|
+| Personal collaboration (`collab*`) | 3 | hv | User-facing sessions, independent of the hv workflow |
 | hv role and workflow skills (`hv-*`) | 7 | hv | Available through the plugin or user installation |
 | Principles (`principle-*`) | 24 | pstack, MIT; see `.agents/LICENSE-pstack` | No (`disable-model-invocation: true`); read by path |
 | Checklist (`benchmark-checklist`) | 1 | pstack | No; read by path |
@@ -20,7 +21,11 @@ Keep this catalog in sync with the skill files. When adding or removing a skill,
 | Principles | A principle is enforced by code, assigned by a role or persona, or selected by the agent from the index. |
 | Other tools | Any agent can read a skill by absolute path. `hv link-skills <directory>` can link skills into the skill directories of tools such as Codex and Cursor. |
 
-## 2. hv skills (7)
+### Personal collaboration (3)
+
+Install [collab-init](../.agents/skills/collab-init/SKILL.md), [collab](../.agents/skills/collab/SKILL.md), and [collab-maintain](../.agents/skills/collab-maintain/SKILL.md) as user-level skills. They apply the user's manual in ordinary conversations and do not require `hv-workflow`. See [personal collaboration](collaboration.md) for opt-in startup and file scope.
+
+## 2. hv workflow skills (7)
 
 `hv-workflow` is the starting point for using hv from an existing session. The remaining skills load by role.
 

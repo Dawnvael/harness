@@ -93,6 +93,10 @@ The native workflow has been verified on macOS. Windows builds have been cross-c
 
 ## Usage
 
+### Personal collaboration in ordinary sessions
+
+Use `/collab-init` to create a local manual describing how you want an agent to work with you. Use `/collab-init --global` for defaults across projects and `/collab-maintain` to update them. This does not require `hv init` or an Epic. To opt in to loading your manual in normal Claude Code sessions, run `hv install-skills "$HOME/.claude/skills" --enable-collab` and start a new session. See the [personal collaboration guide](docs/collaboration.md) for scope and privacy details.
+
 ### Work in your current agent conversation
 
 - **Make a request:** "Use hv to add coupons at checkout. One coupon can reduce the order total; the `coupons` table is the source of truth."

@@ -31,6 +31,7 @@ id_ed25519
 # Local tests, fixtures, and coverage
 *_test.go
 !/cmd/hv/workspace_integration_test.go
+!/cmd/hv/collaboration_test.go
 !/internal/harness/workspace_test.go
 testdata/
 /test/
