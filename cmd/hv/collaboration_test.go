@@ -209,43 +209,35 @@ func TestPersonalCollaborationGitBoundaryAndPrivateFile(t *testing.T) {
 	}
 }
 
-func TestPersonalCollaborationOptInInstaller(t *testing.T) {
+func TestPersonalCollaborationInstallerLeavesHostInstructionsAlone(t *testing.T) {
 	t.Setenv("HV_ROOT", "")
 	t.Setenv("HV_BEAD", "")
-	root := t.TempDir()
-	target := filepath.Join(root, "skills")
-	original := "# User rules\r\n\r\nKeep my existing instructions.\r\n"
-	instruction := writeCollabFixture(t, root, "CLAUDE.md", original)
-	read := func() string {
-		t.Helper()
-		b, err := os.ReadFile(instruction)
+
+	t.Run("fresh install", func(t *testing.T) {
+		root := t.TempDir()
+		target := filepath.Join(root, "skills")
+		collabOK(t, "install-skills", target)
+		for _, name := range []string{"collab", "collab-init", "collab-maintain"} {
+			if _, err := os.Stat(filepath.Join(target, name, "SKILL.md")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(root, "CLAUDE.md")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("install should not create CLAUDE.md: %v", err)
+		}
+	})
+
+	t.Run("existing instructions", func(t *testing.T) {
+		root := t.TempDir()
+		original := "# User rules\r\n\r\n<!-- hv:collab:start -->\r\nCustom collaboration instructions.\r\n<!-- hv:collab:end -->\r\n"
+		instruction := writeCollabFixture(t, root, "CLAUDE.md", original)
+		collabOK(t, "install-skills", filepath.Join(root, "skills"))
+		got, err := os.ReadFile(instruction)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return string(b)
-	}
-	collabOK(t, "install-skills", target)
-	if read() != original {
-		t.Fatal("plain install changed the host instructions")
-	}
-	for _, name := range []string{"collab", "collab-init", "collab-maintain"} {
-		if _, err := os.Stat(filepath.Join(target, name, "SKILL.md")); err != nil {
-			t.Fatal(err)
+		if string(got) != original {
+			t.Fatal("install changed the host instructions")
 		}
-	}
-	collabOK(t, "install-skills", target, "--enable-collab")
-	first := read()
-	if !strings.HasPrefix(first, original) || strings.Count(first, "<!-- hv:collab:start -->") != 1 {
-		t.Fatal(first)
-	}
-	collabOK(t, "install-skills", target, "--enable-collab")
-	if read() != first {
-		t.Fatal("enabling twice changed the instructions")
-	}
-	changed := strings.Replace(first, "Personal collaboration", "Custom collaboration", 1)
-	writeCollabFixture(t, root, "CLAUDE.md", changed)
-	collabReject(t, "instructions differ", "install-skills", target, "--enable-collab")
-	if read() != changed {
-		t.Fatal("installer overwrote edited instructions")
-	}
+	})
 }

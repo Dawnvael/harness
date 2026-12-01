@@ -2,13 +2,15 @@
 
 Use a personal manual to tell an agent how to work with you: what you already understand, how you prefer to make decisions, when to challenge an assumption, and how much to report. This works in normal conversations without `hv-workflow`, `hv init`, Beads, or herdr-core. Keep `hv` on `PATH`; the three skills use its local parser and editor, not the workflow engine.
 
-## Enable in Claude Code
+## Install in Claude Code
 
 ```sh
-hv install-skills "$HOME/.claude/skills" --enable-collab
+hv install-skills "$HOME/.claude/skills"
 ```
 
-This installs the bundled skills and opts in to a small, marked instruction block in `CLAUDE.md` next to the `skills` directory. It preserves existing instructions and refuses to replace edited skills or an edited activation block. Start a new session after enabling. A plain `hv install-skills` only copies skills; you can invoke them manually, or add your own instruction to load `collab` in user-facing sessions. To stop automatic use, remove the block bounded by `<!-- hv:collab:start -->` and `<!-- hv:collab:end -->`. This does not remove your manuals. For another host, install the skills into its user skill directory without `--enable-collab` and configure its own session entry point.
+Start a new session after installing. The agent can discover `collab` from its skill description when it would help with the conversation. Use `/collab` to invoke it directly. Installation does not add startup instructions or change `CLAUDE.md`. For another host, install into its user skill directory.
+
+**Upgrading from `--enable-collab`:** The flag was removed. If a previous installation added a block between `<!-- hv:collab:start -->` and `<!-- hv:collab:end -->` in `CLAUDE.md`, remove that block to stop requiring the skill at the start of every session. Installation leaves the old block untouched. The installer also skips existing skills that differ; review and back up those copies before replacing them with the bundled versions. This does not change your manuals.
 
 | Skill | What it does |
 |---|---|
@@ -16,7 +18,9 @@ This installs the bundled skills and opts in to a small, marked instruction bloc
 | `/collab` | Reads the effective manual, then applies the relevant instructions to the current question. It does not write a generated `SKILL.md` or need a separate model call. |
 | `/collab-maintain` | Explains which rules apply and where they came from. Use it to add, change, remove, or mask an inherited rule in a directory. Changes require an explicit long-term instruction or confirmation; one-off feedback stays in the conversation. |
 
-The startup instruction skips assigned `HV_BEAD` agents. Personal preferences are not authorization to publish, modify real data, or bypass any other approval. Files are stored locally, but relevant content is read into the user-facing agent's context; do not put secrets or sensitive information in a manual. The skills do not copy manuals into work briefs, Beads, or reports.
+A manual describes how you want to collaborate and which topics need more or less background. Keep project and business facts in their usual sources, not in the manual. Loading `collab` does not require the agent to ask a question or report routine work.
+
+Assigned `HV_BEAD` agents do not load personal manuals. Personal preferences are not authorization to publish, modify real data, or bypass any other approval. Files are stored locally, but relevant content is read into the user-facing agent's context; do not put secrets or sensitive information in a manual. The skills do not copy manuals into work briefs, Beads, or reports.
 
 ## Files and precedence
 

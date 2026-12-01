@@ -23,7 +23,7 @@ Keep this catalog in sync with the skill files. When adding or removing a skill,
 
 ### Personal collaboration (3)
 
-Install [collab-init](../.agents/skills/collab-init/SKILL.md), [collab](../.agents/skills/collab/SKILL.md), and [collab-maintain](../.agents/skills/collab-maintain/SKILL.md) as user-level skills. They apply the user's manual in ordinary conversations and do not require `hv-workflow`. See [personal collaboration](collaboration.md) for opt-in startup and file scope.
+Install [collab-init](../.agents/skills/collab-init/SKILL.md), [collab](../.agents/skills/collab/SKILL.md), and [collab-maintain](../.agents/skills/collab-maintain/SKILL.md) as user-level skills. They apply the user's manual in ordinary conversations and do not require `hv-workflow`. See [personal collaboration](collaboration.md) for discovery and file scope.
 
 ## 2. hv workflow skills (7)
 

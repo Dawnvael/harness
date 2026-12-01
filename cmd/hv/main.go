@@ -94,7 +94,7 @@ var specs = map[string]spec{
 	"personas":       {opts: textOptions("need"), project: true},
 	"retro":          {usage: "<epic>", min: 1, max: 1, project: true},
 	"promote":        {usage: "<file>", min: 1, max: 1, opts: []option{choice("kind", "", true, "persona", "playbook"), choice("to", "", true, "project", "global")}, bools: []string{"replace"}, project: true},
-	"install-skills": {usage: "<skills-directory>", min: 1, max: 1, bools: []string{"enable-collab"}},
+	"install-skills": {usage: "<skills-directory>", min: 1, max: 1},
 	"collab show":    {bools: []string{"details"}},
 	"collab init":    {opts: requiredOptions("file"), bools: []string{"global"}},
 	"collab edit":    {usage: "<rule-id>", min: 1, max: 1, opts: append(requiredOptions("revision"), choice("scope", "", true, "global", "local"), choice("operation", "", true, "set", "remove", "disable"), option{name: "file"})},
@@ -334,9 +334,9 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 	case "promote":
 		return e.Promote(node, get("kind"), get("to"), yes("replace"))
 	case "install-skills":
-		return e.InstallSkills(node, true, false, false, yes("enable-collab"))
+		return e.InstallSkills(node, true, false, false)
 	case "link-skills":
-		return e.InstallSkills(node, yes("all"), true, yes("remove"), false)
+		return e.InstallSkills(node, yes("all"), true, yes("remove"))
 	case "collab show":
 		return e.CollabShow(yes("details"))
 	case "collab init":
