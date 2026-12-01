@@ -108,8 +108,8 @@ See the [README](../README.md) for installation and packaging. When you ask an a
 
 | Step | Who | Action | Agent command |
 |---|---|---|---|
-| 1 | You request work; the current agent acts | Describe the requirement and known data framing in conversation. The current agent records the requirement and starts the root owner. | `hv need "Support checkout coupons" --need-line "…" --data-line "…" --spawn` |
-| 2 | Root owner | Read the brief. Write and freeze the two framing statements if missing. | `hv frame` |
+| 1 | You request work; the current agent acts | Describe the requirement and known data framing. If different readings would change the outcome, data source, or acceptance, the agent shows a concrete example that distinguishes them before recording the requirement and starting the root owner. | `hv need "Support checkout coupons" --need-line "…" --data-line "…" --spawn` |
+| 2 | Root owner | If the statements are not yet frozen, read the brief, resolve any material ambiguity with the human, then freeze both statements. | `hv frame` |
 | 3 | Root owner | Classify the work as `unit`, `run`, or `program`; staff it with `hv-staff` and write `team.toml`. | — |
 | 4 | Root owner | Expand the work. | `hv expand <need> --playbook feature --size run --reason … --team team.toml` |
 | 5 | Root owner | Dispatch ready children and wait for reports. | `hv spawn <child>`, then `hv wait` |
@@ -122,7 +122,7 @@ See the [README](../README.md) for installation and packaging. When you ask an a
 | 12 | You decide; the current agent acts | The agent presents the delivery and retrospective. With approval, it accepts the root and promotes any approved proposals. | `hv accept <need>`, `hv promote …` |
 | 13 | Current agent, only as explicitly authorized | Acceptance does not merge to the main branch, push, or close the requirement. | `git merge hv/<need>`, `git push`, or `bd close <need>` as authorized |
 
-Ask "How far along are we?" or "Is there anything I need to decide?" in the current session. The agent uses `hv tree` or `hv inbox` to answer.
+Ask "How far along are we?" or "Is there anything I need to decide?" in the current session. The agent uses `hv tree` or `hv inbox` to answer. In a new session, give the agent the Epic ID and ask where you left off. It checks the current framing, accepted work, and blockers from the [work map](work-map.md) and Git as needed. A status check does not restart or advance the workflow.
 
 ## 5. The hv conductor
 

@@ -10,7 +10,7 @@ Manage only your direct children. A child that is also an owner follows this sam
 ## Start
 
 1. Read `AGENT.md` from the system prompt, then `rules/standing.md` and your `brief.md`. Use `hv prime` if you lose context.
-2. If you own the Epic root and the requirement and data statements are not yet set, read the code, ground each statement in `file:line` or the user's exact words, and run `hv frame <epic> --need-line ... --data-line ...`. Only the human can change them afterward.
+2. If you own the Epic root and the requirement and data statements are not yet frozen, ground them in `file:line` or the user's exact words. If more than one interpretation would change the outcome, source of truth, or acceptance, use `hv ask <question> --kind meaning` with one example that distinguishes the options and your recommendation. Wait for the clarification before running `hv frame <epic> --need-line ... --data-line ...`. Only the human can change the statements afterward.
 
 ## Choose a size
 
@@ -81,6 +81,6 @@ hv report --verdict VERIFIED --proof "ran:<combined proof command>" --premise "<
 
 Put the detailed report in your agent home: what changed, why you split it this way, each child's conclusion, and any open issues.
 
-At the Epic root, run `hv retro <epic>` and read `retro.md` before reporting. Put proposed playbook or persona changes in `proposals/` with a rationale. A human decides whether to promote them.
+At the Epic root, run `hv retro <epic>` and read `retro.md` before reporting. For a recurring failure, cite a prior attempt or proof. If a test or conductor check could catch it, propose that as an engineering follow-up and say how it would catch the past failure. For judgment calls, put proposed playbook or persona changes in `proposals/` with a rationale. A human decides whether to promote them.
 
 If you cannot finish, report `NOT VERIFIED` or `INCONCLUSIVE` and name the blocker. If the next step requires a different requirement or data meaning, use `--meaning "need: ..."` or `--meaning "data: ..."`.

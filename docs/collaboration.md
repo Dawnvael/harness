@@ -20,6 +20,8 @@ Start a new session after installing. The agent can discover `collab` from its s
 
 A manual describes how you want to collaborate and which topics need more or less background. Keep project and business facts in their usual sources, not in the manual. Loading `collab` does not require the agent to ask a question or report routine work.
 
+You can ask `/collab-maintain` to review recurring feedback from examples in the current conversation or examples you provide. It proposes the exact rule and its scope without searching old chats. Repeated feedback is grounds for a proposal, not permission to save it.
+
 Assigned `HV_BEAD` agents do not load personal manuals. Personal preferences are not authorization to publish, modify real data, or bypass any other approval. Files are stored locally, but relevant content is read into the user-facing agent's context; do not put secrets or sensitive information in a manual. The skills do not copy manuals into work briefs, Beads, or reports.
 
 ## Files and precedence
