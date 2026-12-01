@@ -1,11 +1,12 @@
 # Skill catalog
 
-`hv/.agents/skills/` is the single source for all 35 skills:
+`hv/.agents/skills/` is the single source for all 36 skills:
 
 | Category | Count | Origin | Model invocation |
 |---|---|---|---|
 | Personal collaboration (`collab*`) | 3 | hv | User-facing sessions, independent of the hv workflow |
-| hv role and workflow skills (`hv-*`) | 7 | hv | Available through the plugin or user installation |
+| Task entry (`hv-mode`) | 1 | hv | No (`disable-model-invocation: true`); invoke explicitly |
+| hv role and workflow skills (`hv-*`, excluding `hv-mode`) | 7 | hv | Available through the plugin or user installation |
 | Principles (`principle-*`) | 24 | pstack, MIT; see `.agents/LICENSE-pstack` | No (`disable-model-invocation: true`); read by path |
 | Checklist (`benchmark-checklist`) | 1 | pstack | No; read by path |
 
@@ -27,7 +28,9 @@ Install [collab-init](../.agents/skills/collab-init/SKILL.md), [collab](../.agen
 
 ## 2. hv workflow skills (7)
 
-`hv-workflow` is the starting point for using hv from an existing session. The remaining skills load by role.
+Use [`/hv-mode`](../.agents/skills/hv-mode/SKILL.md) when you have a task but have not chosen a workflow. It briefly states the goal and the smallest useful next step, then routes the request without a confirmation round. It does not require an initialized project for ordinary investigation or focused edits, and it does not authorize a new Epic on its own.
+
+`hv-workflow` is the starting point once you want to use hv or pick up an existing Epic. The remaining workflow skills load by role.
 
 ### Overview
 
