@@ -49,6 +49,14 @@ func LocalAddress(value string) (string, error) {
 }
 
 func Serve(ctx context.Context, q Queries, address, token string, out io.Writer) error {
+	return serve(ctx, q, nil, address, token, out)
+}
+
+func ServeDirectory(ctx context.Context, directory *Directory, address, token string, out io.Writer) error {
+	return serve(ctx, nil, directory, address, token, out)
+}
+
+func serve(ctx context.Context, q Queries, directory *Directory, address, token string, out io.Writer) error {
 	address, err := LocalAddress(address)
 	if err != nil {
 		return err
@@ -70,7 +78,7 @@ func Serve(ctx context.Context, q Queries, address, token string, out io.Writer)
 	defer listener.Close()
 	host := listener.Addr().String()
 	srv := &http.Server{
-		Handler: Handler(q, host, token), ReadHeaderTimeout: 4 * time.Second,
+		Handler: handler(q, directory, host, token), ReadHeaderTimeout: 4 * time.Second,
 		ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
@@ -102,6 +110,10 @@ func Serve(ctx context.Context, q Queries, address, token string, out io.Writer)
 }
 
 func Handler(q Queries, host, token string) http.Handler {
+	return handler(q, nil, host, token)
+}
+
+func handler(q Queries, directory *Directory, host, token string) http.Handler {
 	mux := http.NewServeMux()
 	assets := []struct{ route, file, mime string }{
 		{"/{$}", "web/index.html", "text/html; charset=utf-8"},
@@ -138,23 +150,59 @@ func Handler(q Queries, host, token string) http.Handler {
 			f(w, r)
 		})
 	}
-	api("/api/v1/overview", func(w http.ResponseWriter, r *http.Request) {
-		data, err := q.Overview(r.Context())
-		respond(w, data, err)
+	api("/api/v1/session", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, struct {
+			Global bool `json:"global"`
+		}{directory != nil})
 	})
-	api("/api/v1/needs/{need}", func(w http.ResponseWriter, r *http.Request) {
+	prefix := "/api/v1"
+	resolve := func(*http.Request) (Queries, error) { return q, nil }
+	if directory == nil {
+		api(prefix+"/overview", func(w http.ResponseWriter, r *http.Request) {
+			data, err := q.Overview(r.Context())
+			respond(w, data, err)
+		})
+	} else {
+		api(prefix+"/projects", func(w http.ResponseWriter, r *http.Request) {
+			data, err := directory.summaries(r.Context())
+			respond(w, data, err)
+		})
+		prefix += "/projects/{project}"
+		api(prefix, func(w http.ResponseWriter, r *http.Request) {
+			p, err := directory.project(r.PathValue("project"))
+			respond(w, label(p), err)
+		})
+		resolve = func(r *http.Request) (Queries, error) {
+			p, err := directory.project(r.PathValue("project"))
+			if err != nil {
+				return nil, err
+			}
+			return directory.observer(p)
+		}
+	}
+	route := func(pattern string, fn func(Queries, http.ResponseWriter, *http.Request)) {
+		api(prefix+pattern, func(w http.ResponseWriter, r *http.Request) {
+			q, err := resolve(r)
+			if err != nil {
+				respond(w, nil, err)
+				return
+			}
+			fn(q, w, r)
+		})
+	}
+	route("/needs/{need}", func(q Queries, w http.ResponseWriter, r *http.Request) {
 		data, err := q.Need(r.Context(), r.PathValue("need"))
 		respond(w, data, err)
 	})
-	api("/api/v1/needs/{need}/nodes/{node}", func(w http.ResponseWriter, r *http.Request) {
+	route("/needs/{need}/nodes/{node}", func(q Queries, w http.ResponseWriter, r *http.Request) {
 		data, err := q.Node(r.Context(), r.PathValue("need"), r.PathValue("node"))
 		respond(w, data, err)
 	})
-	api("/api/v1/needs/{need}/nodes/{node}/evidence/{key}", func(w http.ResponseWriter, r *http.Request) {
+	route("/needs/{need}/nodes/{node}/evidence/{key}", func(q Queries, w http.ResponseWriter, r *http.Request) {
 		data, err := q.Evidence(r.Context(), r.PathValue("need"), r.PathValue("node"), r.PathValue("key"))
 		respond(w, data, err)
 	})
-	api("/api/v1/needs/{need}/decisions/{decision}", func(w http.ResponseWriter, r *http.Request) {
+	route("/needs/{need}/decisions/{decision}", func(q Queries, w http.ResponseWriter, r *http.Request) {
 		data, err := q.Decision(r.Context(), r.PathValue("need"), r.PathValue("decision"))
 		respond(w, data, err)
 	})

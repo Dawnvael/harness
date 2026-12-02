@@ -13,7 +13,7 @@ This document defines the [work map](work-map.md) read model, HTTP contract, and
 
 The `internal/harness` read model depends on narrow interfaces. `internal/observerweb` depends only on read operations such as `Overview(ctx)` and `Need(ctx, id)`. Adapters reuse project discovery and Beads types, run time-limited `bd --readonly list` queries, and supplement them with `dep list` when necessary. They do not call `bd show`, which changes the last-viewed record, or read the Beads database directly. Epic lookups use exact IDs. Node and evidence lookups batch the requested Epic and node, then verify membership through the actual parent chain against live ledger data. The UI does not change existing CLI output or agent skills.
 
-Start `hv serve` explicitly. One process binds to one initialized project and the `hc` instance selected at startup (for example, through `HC_SESSION`). Starting from a worktree uses standard CLI project discovery. Project labels do not let the service discover sessions across `hc` instances. Stopping the service neither changes workflow state nor interrupts agents. There are no HTTP endpoints for dispatch, answers, tool calls, acceptance, or merges. The service does not query `hc` by default. With `--runtime`, opening a node with a session mapping queries `hc`, which may start its core depending on the installed version.
+Start `hv serve` explicitly. In single-project mode, it binds to one initialized project. Starting from a worktree uses standard CLI project discovery. In global mode (`hv serve --global`), it reads registered projects without using the current directory. Either mode binds runtime observations to the `hc` instance selected at startup (for example, through `HC_SESSION`). Project labels do not let the service discover sessions across `hc` instances. Stopping the service neither changes workflow state nor interrupts agents. There are no HTTP endpoints for dispatch, answers, tool calls, acceptance, or merges. The service does not query `hc` by default. With `--runtime`, opening a node with a session mapping queries `hc`, which may start its core depending on the installed version.
 
 Run `hv serve` and open the printed address in a browser. Enter the access token, or use the value you supplied through `HV_SERVE_TOKEN`. `--listen` defaults to `127.0.0.1:8787`. API clients send `Authorization: Bearer <token>`:
 
@@ -54,6 +54,10 @@ curl -H "Authorization: Bearer $HV_SERVE_TOKEN" http://127.0.0.1:8787/api/v1/ove
 A prominent status hint should be traceable to a source, such as `waiting_for_decision` with the decision ID. It guides reading, not execution. Project and Epic views do not query every live session or estimate progress from a count of nodes.
 
 ## 3. HTTP routes by level
+
+`GET /api/v1/session` reports whether the authenticated server is in global mode. In global mode, `GET /api/v1/projects` returns per-project groups with registry key, display name, mode, read state, and Epic summaries from all ledger statuses. It does not query decisions, nodes, evidence, or the runtime. A failed project is marked `unavailable`; a cached fallback is marked `stale`. This is not a single atomic snapshot across projects. `GET /api/v1/projects/{project_key}` returns only the label and mode for that registered project. Neither route exposes absolute paths.
+
+Global mode mounts the Epic, node, decision, and evidence routes below under `/api/v1/projects/{project_key}` instead of `/api/v1`. An Epic ID alone is not sufficient to identify work across projects. The original `/overview` is single-project only. The global directory loads on entry and on **Refresh**, not on the node polling interval.
 
 The following are `GET /api/v1/...` routes. Successful responses return allowlisted fields only. Lists are deterministic, but their order does not encode time or dependencies. There are no coordinates, colors, or collapse settings in the API.
 

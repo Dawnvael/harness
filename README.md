@@ -117,14 +117,22 @@ hv spawn "$EPIC_ID"
 
 Future launches and retries for that Epic join the same Space without changing native `hc` terminal parentage. `hv space unbind "$EPIC_ID"` affects future launches only. Closing the App window is not the same as closing a Space: **closing a Space ends its terminals, but does not close the Epic.**
 
-### View the work map in a browser
+### Browse work across projects
 
-From an initialized project:
+Register initialized projects or workspaces once, then open the global work directory:
 
 ```bash
-hv serve
-# Include runtime status and allow on-demand excerpts of reports and proof logs:
-hv serve --runtime --show-evidence-text
+hv project add /path/to/application
+hv project add /path/to/workspace --name "Platform workspace"
+hv serve --global
+```
+
+The directory lists Epics in every registered project, including closed Epics. Search by title, ID, or requirement, filter by project or ledger status, and open any Epic to explore its work map. Returning to the directory keeps your filters, expanded groups, and scroll position. Use **Refresh** to reread the directory after changes. `hv project list` shows registrations and their keys. `hv project remove <project-key>` removes only the registration, not the project's ledger or work.
+
+For the original single-project view, run `hv serve` in an initialized project. Both modes accept `--runtime` and `--show-evidence-text`, for example:
+
+```bash
+hv serve --global --runtime --show-evidence-text
 ```
 
 Open the printed address (default `http://127.0.0.1:8787/`) and paste the access token. You can supply a random token through `HV_SERVE_TOKEN`; the server will not print that configured value. Open an Epic, follow dependencies into a slice, and select a node to see reports and proof. Switch between the route map and the outline. Stopping the observer does not stop agents. `--listen` accepts only a loopback address and port.

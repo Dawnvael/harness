@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
-const state = {token: '', route: {}, epoch: 0, graph: null, node: null, decision: null, list: null, outline: false, search: '', positions: new Map()};
+const newBrowse = () => ({query: '', project: '', status: '', folded: new Set(), scroll: 0, link: ''});
+const state = {token: '', global: false, route: {}, epoch: 0, graph: null, node: null, decision: null, list: null,
+  directory: null, projectLabel: null, browse: newBrowse(), outline: false, search: '', positions: new Map()};
 const roles = {owner: 'Owner', planner: 'Planner', checker: 'Checker', worker: 'Worker'};
 const ledger = {open: 'Open', closed: 'Closed', in_progress: 'In progress', blocked: 'Blocked', deferred: 'Deferred', tombstone: 'Deleted'};
 const acceptance = {pending: 'Pending acceptance', accepted: 'Accepted', hypothesis_deferred: 'Hypothesis recorded; verification pending', rejected: 'Attempt rejected', unknown: 'Acceptance unknown'};
@@ -31,7 +33,7 @@ function hash(route) {
 }
 function route() {
   const p = new URLSearchParams(location.hash.slice(1));
-  return {need: p.get('need'), scope: p.get('scope'), node: p.get('node'), decision: p.get('decision')};
+  return {project: state.global ? p.get('project') : null, need: p.get('need'), scope: p.get('scope'), node: p.get('node'), decision: p.get('decision')};
 }
 function button(text, cls, action) {
   const b = el('button', cls, text);
@@ -68,13 +70,14 @@ function labels(meta) {
 async function api(path) {
   const res = await fetch('/api/v1' + path, {headers: {Authorization: `Bearer ${state.token}`}, cache: 'no-store'});
   if (res.ok) return res.json();
-  const err = new Error(({400: 'The resource ID in this link is invalid.', 401: 'The access token is invalid.', 404: 'The resource was not found in this Epic.', 503: 'Data is temporarily unavailable. Check Beads or try refreshing later.'})[res.status] || 'The request could not be completed.');
+  const err = new Error(({400: 'The resource ID in this link is invalid.', 401: 'The access token is invalid.', 404: 'This project or work record was not found.', 503: 'Data is temporarily unavailable. Check Beads or try refreshing later.'})[res.status] || 'The request could not be completed.');
   err.code = res.status;
   throw err;
 }
-const needPath = id => '/needs/' + encodeURIComponent(id);
-const nodePath = (id, node) => needPath(id) + '/nodes/' + encodeURIComponent(node);
-const decisionPath = (id, key) => needPath(id) + '/decisions/' + encodeURIComponent(key);
+const projectPath = key => '/projects/' + encodeURIComponent(key);
+const needPath = (id, project) => (project ? projectPath(project) : '') + '/needs/' + encodeURIComponent(id);
+const nodePath = (id, node, project) => needPath(id, project) + '/nodes/' + encodeURIComponent(node);
+const decisionPath = (id, key, project) => needPath(id, project) + '/decisions/' + encodeURIComponent(key);
 
 function unlockUI(unlocked) {
   $('login').hidden = unlocked;
@@ -85,7 +88,9 @@ function unlockUI(unlocked) {
 function lock(message) {
   state.epoch++;
   state.token = '';
-  state.list = state.graph = state.node = state.decision = null;
+  state.list = state.graph = state.node = state.decision = state.directory = state.projectLabel = null;
+  state.route = {};
+  state.browse = newBrowse();
   state.search = '';
   state.positions.clear();
   $('view').replaceChildren();
@@ -102,34 +107,55 @@ $('unlock').addEventListener('submit', async event => {
   const epoch = ++state.epoch;
   show('login-error', '');
   try {
-    // Open deep links even when the index has no snapshot. Only a 401 locks the
-    // page; source errors are shown at the page they affect.
-    const overview = await api('/overview');
-    if (epoch === state.epoch) state.list = overview;
+    // Unlock independently of any project reads, including for deep links.
+    const session = await api('/session');
+    if (epoch !== state.epoch) return;
+    state.global = session.global;
+    if (state.global) history.scrollRestoration = 'manual';
+    $('home-label').textContent = state.global ? 'Work directory' : 'Work map';
+    $('home-link').setAttribute('aria-label', state.global ? 'hv Work directory, all work' : 'hv Work map, project overview');
   } catch (err) {
     if (epoch !== state.epoch) return;
-    if (err.code === 401) return lock(err.message);
-    if (!err.code) return lock('Could not connect to the local observer.');
+    return lock(err.code ? err.message : 'Could not connect to the local observer.');
   }
-  if (epoch !== state.epoch) return;
   unlockUI(true);
   await navigate();
 });
 $('lock').addEventListener('click', () => lock(''));
 $('refresh').addEventListener('click', () => refresh(true));
 window.addEventListener('hashchange', navigate);
-window.setInterval(() => { if (!document.hidden) refresh(false); }, 5000);
+window.setInterval(() => {
+  if (!document.hidden && (!state.global || state.route.need)) refresh(false);
+}, 5000);
 
 async function navigate() {
   if (!state.token || $('view').hidden) return;
-  state.route = route();
+  const previous = state.route;
+  const r = route();
+  const returning = state.global && previous.need && !r.need;
+  if (state.global && !previous.need && r.need && state.directory) {
+    state.browse.scroll = window.scrollY;
+    state.browse.link = hash({project: r.project, need: r.need});
+  }
+  // Save positions before swapping routes so identical IDs from different
+  // projects never reuse the other project's graph or scroll state.
+  rememberDiagram();
+  state.route = r;
   const epoch = ++state.epoch;
-  const r = state.route;
   state.node = state.decision = null;
-  if (state.graph?.data.need.id !== r.need) state.graph = null;
+  if (previous.project !== r.project || previous.need !== r.need) state.graph = null;
   show('notice', '');
-  if (r.need && !state.graph || !r.need && !state.list) $('view').replaceChildren(note('Loading work map…'));
-  if (r.need && state.graph || !r.need && state.list) render(false);
+  if (!r.need && returning && state.directory) {
+    render(false);
+    const previousLink = Array.from($('view').querySelectorAll('.catalog-epic')).find(a => a.getAttribute('href') === state.browse.link);
+    previousLink?.focus({preventScroll: true});
+    window.scrollTo(0, state.browse.scroll);
+    return;
+  }
+  const available = r.need ? state.graph : state.global ? state.directory : state.list;
+  if (available) render(false);
+  else $('view').replaceChildren(note(r.need ? 'Loading work map…' : 'Loading work directory…'));
+  if (state.global && r.need && (previous.project !== r.project || previous.need !== r.need)) window.scrollTo(0, 0);
   await refresh(true, epoch, true);
 }
 
@@ -141,11 +167,13 @@ async function refresh(force, epoch = state.epoch, navigation = false) {
     let changed = false;
     let errors = [];
     const requests = [];
-    if (!r.need) requests.push(['list', '/overview']);
+    if (!r.need) requests.push(state.global ? ['directory', '/projects'] : ['list', '/overview']);
+    else if (state.global && !r.project) errors.push('This link does not specify a project. Open the Epic from All work.');
     else {
-      if (navigation || force || !state.graph || !r.node && !r.decision) requests.push(['graph', needPath(r.need)]);
-      if (r.node) requests.push(['node', nodePath(r.need, r.node)]);
-      if (r.decision) requests.push(['decision', decisionPath(r.need, r.decision)]);
+      if (state.global && state.projectLabel?.key !== r.project && !state.directory?.projects.some(p => p.key === r.project)) requests.push(['projectLabel', projectPath(r.project)]);
+      if (navigation || force || !state.graph || !r.node && !r.decision) requests.push(['graph', needPath(r.need, r.project)]);
+      if (r.node) requests.push(['node', nodePath(r.need, r.node, r.project)]);
+      if (r.decision) requests.push(['decision', decisionPath(r.need, r.decision, r.project)]);
     }
     const results = await Promise.allSettled(requests.map(([, path]) => api(path)));
     if (epoch !== state.epoch) return;
@@ -156,7 +184,7 @@ async function refresh(force, epoch = state.epoch, navigation = false) {
         continue;
       }
       const [key] = requests[i];
-      if (JSON.stringify(state[key]?.data) !== JSON.stringify(result.value.data)) changed = true;
+      if (key === 'directory' || key === 'projectLabel' || JSON.stringify(state[key]?.data) !== JSON.stringify(result.value.data)) changed = true;
       state[key] = result.value;
     }
     const statuses = r.need ? [state.graph, state.node, state.decision] : [state.list];
@@ -170,22 +198,32 @@ async function refresh(force, epoch = state.epoch, navigation = false) {
         heading.focus({preventScroll: true});
         heading.scrollIntoView({block: 'nearest'});
       }
+    } else if (navigation && state.global && r.need && state.graph && !r.node && !r.decision) {
+      const heading = $('view').querySelector('h1');
+      heading.tabIndex = -1;
+      heading.focus({preventScroll: true});
     }
   } finally {
     if (state.pending === epoch) state.pending = null;
   }
 }
 
+function rememberDiagram() {
+  const old = $('view').querySelector('.diagram-frame');
+  if (old) state.positions.set(old.dataset.scope, [old.scrollLeft, old.scrollTop]);
+}
+
 function render(keep) {
   const view = $('view');
-  const old = view.querySelector('.diagram-frame');
-  if (old) state.positions.set(old.dataset.scope, [old.scrollLeft, old.scrollTop]);
+  rememberDiagram();
   const active = view.contains(document.activeElement) ? document.activeElement : null;
   const focused = active?.getAttribute('href');
   const existingMaterials = view.querySelector('.evidence-list');
-  const content = state.route.need ? needView() : overviewView();
+  const content = state.route.need ? needView() : state.global ? directoryView() : overviewView();
   if (!content) {
-    view.replaceChildren(link('← Back to project overview', {}), note('The work map is temporarily unavailable.'));
+    const message = state.global && !state.route.need ? 'The directory could not be read. Check the local project registry, then refresh.' : 'The work map is temporarily unavailable.';
+    if (state.route.need) view.replaceChildren(link(state.global ? '← All work' : '← Project overview', {}), note(message));
+    else view.replaceChildren(note(message));
     return;
   }
   const newMaterials = content.querySelector('.evidence-list');
@@ -246,6 +284,140 @@ function overviewView() {
   return page;
 }
 
+function projectDisplayName(project, projects) {
+  return projects.some(p => p.key !== project.key && p.name === project.name)
+    ? `${project.name} · ${project.key.slice(0, 8)}` : project.name;
+}
+
+function directoryView() {
+  if (!state.directory) return null;
+  const {projects} = state.directory;
+  const browse = state.browse;
+  const page = el('section', 'catalog');
+  const masthead = el('header', 'catalog-masthead');
+  const heading = el('div');
+  heading.append(el('p', 'overline', 'Project index / Work directory'), el('h1', '', 'All work'),
+    el('p', 'catalog-intro', 'Browse Epics across your registered projects. Open any Epic to explore its work map.'));
+  const caption = el('p', 'catalog-edition', `${projects.length} ${projects.length === 1 ? 'registered project' : 'registered projects'}`);
+  masthead.append(heading, caption);
+  page.append(masthead);
+  if (projects.length === 0) {
+    const message = el('div', 'catalog-empty');
+    const help = el('p', 'subtle', 'The directory shows only registered hv projects. In an initialized project, register it with ');
+    help.append(el('code', '', 'hv project add'), document.createTextNode(' and refresh this page.'));
+    message.append(el('h2', '', 'No projects registered'), help);
+    page.append(message);
+    return page;
+  }
+
+  const controls = el('div', 'catalog-controls');
+  function field(id, text, control) {
+    const wrapper = el('div', 'catalog-field');
+    const label = el('label', '', text);
+    label.htmlFor = control.id = id;
+    wrapper.append(label, control);
+    controls.append(wrapper);
+  }
+  function option(select, value, title) {
+    const item = el('option', '', title);
+    item.value = value;
+    select.append(item);
+  }
+  const search = el('input');
+  search.type = 'search';
+  search.placeholder = 'Title, ID, requirement, or project';
+  search.value = browse.query;
+  field('catalog-search', 'Find work', search);
+
+  const projectFilter = el('select');
+  option(projectFilter, '', 'All projects');
+  for (const p of projects) option(projectFilter, p.key, projectDisplayName(p, projects));
+  if (!projects.some(p => p.key === browse.project)) browse.project = '';
+  projectFilter.value = browse.project;
+  field('catalog-project', 'Project', projectFilter);
+
+  const statusFilter = el('select');
+  option(statusFilter, '', 'All statuses');
+  const statuses = new Set(projects.flatMap(p => p.epics.map(e => e.status)).filter(Boolean));
+  if (browse.status) statuses.add(browse.status);
+  for (const s of Array.from(statuses).sort()) option(statusFilter, s, ledger[s] || s);
+  statusFilter.value = browse.status;
+  field('catalog-status', 'Ledger status', statusFilter);
+
+  const reset = button('Clear filters', 'quiet catalog-clear', () => {
+    search.value = projectFilter.value = statusFilter.value = '';
+    update();
+    search.focus();
+  });
+  controls.append(reset);
+  const count = el('p', 'catalog-count');
+  count.setAttribute('aria-live', 'polite');
+  const shelves = el('div', 'catalog-shelves');
+  page.append(controls, count, shelves);
+
+  function update() {
+    browse.query = search.value;
+    browse.project = projectFilter.value;
+    browse.status = statusFilter.value;
+    const term = browse.query.trim().toLowerCase();
+    const hasFilter = !!(term || browse.project || browse.status);
+    reset.disabled = !hasFilter;
+    const groups = document.createDocumentFragment();
+    let total = 0;
+    let sources = 0;
+    let unavailable = 0;
+    for (const p of projects) {
+      if (browse.project && p.key !== browse.project) continue;
+      const down = p.state === 'unavailable';
+      if (down) unavailable++;
+      const epics = p.epics.filter(e => (!browse.status || e.status === browse.status) && (!term ||
+        [p.name, e.id, e.title, e.requirement].some(value => value?.toLowerCase().includes(term))));
+      if (!down && !epics.length && !browse.project && (term || browse.status)) continue;
+      sources++;
+      total += epics.length;
+      const group = el('details', 'catalog-project');
+      let expanded = !browse.folded.has(p.key);
+      group.open = expanded;
+      group.addEventListener('toggle', () => {
+        if (group.open === expanded) return;
+        expanded = group.open;
+        if (expanded) browse.folded.delete(p.key);
+        else browse.folded.add(p.key);
+      });
+      const head = el('summary', 'catalog-project-label');
+      head.append(el('span', 'catalog-project-name', projectDisplayName(p, projects)), el('span', 'catalog-project-type', p.mode === 'workspace' ? 'Workspace' : 'Repository'),
+        el('span', 'catalog-project-count', down ? 'Unavailable' : `${epics.length} ${epics.length === 1 ? 'Epic' : 'Epics'}`));
+      group.append(head);
+      if (down) group.append(el('p', 'catalog-source-note', 'This project or its ledger could not be read. Its work is not included in the count.'));
+      else {
+        if (p.state === 'stale') group.append(el('p', 'catalog-source-note', 'Showing the last available result. This project may have changed.'));
+        if (!epics.length) group.append(el('p', 'catalog-source-note', term || browse.status ? 'No Epics match these filters.' : 'No Epics recorded.'));
+        const rows = el('ul', 'catalog-rows');
+        for (const e of epics) {
+          const row = el('li');
+          const a = link('', {project: p.key, need: e.id}, 'catalog-epic');
+          const copy = el('span', 'catalog-epic-text');
+          copy.append(el('strong', '', e.title || e.id));
+          if (e.requirement) copy.append(el('span', '', e.requirement));
+          a.append(el('span', 'catalog-epic-id', e.id), copy, el('span', 'catalog-epic-status', ledger[e.status] || e.status || 'Unknown'));
+          row.append(a);
+          rows.append(row);
+        }
+        if (rows.childElementCount) group.append(rows);
+      }
+      groups.append(group);
+    }
+    if (!sources) groups.append(el('p', 'catalog-empty', 'No Epics match these filters.'));
+    count.textContent = `${total} ${hasFilter ? 'matching ' : ''}${total === 1 ? 'Epic' : 'Epics'}${unavailable ? ` · ${unavailable} ${unavailable === 1 ? 'project' : 'projects'} unavailable` : ''}`;
+    shelves.replaceChildren(groups);
+  }
+  search.addEventListener('input', update);
+  projectFilter.addEventListener('change', update);
+  statusFilter.addEventListener('change', update);
+  update();
+  return page;
+}
+
 function needView() {
   if (!state.graph) return null;
   const graph = state.graph.data;
@@ -254,13 +426,18 @@ function needView() {
   const children = new Map();
   for (const n of graph.nodes) if (n.parent_id) children.set(n.parent_id, [...children.get(n.parent_id) || [], n]);
   const decisions = new Map(graph.decisions.map(d => [d.id, d]));
-  const base = {need: r.need};
+  const base = {project: r.project, need: r.need};
   const scope = nodes.get(r.scope) || nodes.get(nodes.get(r.node)?.parent_id) || nodes.get(r.need);
   const scopeID = scope?.id || r.need;
   const outer = el('div');
   const crumbs = el('nav', 'breadcrumb');
   crumbs.setAttribute('aria-label', 'Breadcrumbs');
-  crumbs.append(link('Project overview', {}), document.createTextNode('/'), link(graph.need.title, base));
+  crumbs.append(link(state.global ? 'All work' : 'Project overview', {}), document.createTextNode('/'));
+  if (state.global) {
+    const project = state.directory?.projects.find(p => p.key === r.project) || state.projectLabel;
+    if (project?.key === r.project) crumbs.append(el('span', '', project.name), document.createTextNode('/'));
+  }
+  crumbs.append(link(graph.need.title, base));
   const parents = [];
   for (let p = scope; p && p.id !== r.need && !parents.some(n => n.id === p.id); p = nodes.get(p.parent_id)) parents.unshift(p);
   for (const p of parents) crumbs.append(document.createTextNode('/'), link(p.title, {...base, scope: p.id}));
@@ -376,7 +553,7 @@ function diagramView(visible, nav, status, edges, selected, scopeID) {
   const height = Math.max(...Array.from(points.values(), p => p.y)) + 144;
   const frame = el('div', 'diagram-frame');
   frame.tabIndex = 0;
-  frame.dataset.scope = scopeID;
+  frame.dataset.scope = JSON.stringify([state.route.project, state.route.need, scopeID]);
   frame.setAttribute('role', 'region');
   frame.setAttribute('aria-label', 'Scrollable implementation map. Switch to the outline for all relationships.');
   const map = el('div', 'diagram');
@@ -518,7 +695,7 @@ function nodeView(detail, nodes, decisions, base) {
   grid.append(task, status);
   section.append(grid);
   const evidence = el('div', 'evidence-list sheet section');
-  evidence.dataset.key = JSON.stringify([base.need, n.id, detail.evidence, detail.evidence_complete]);
+  evidence.dataset.key = JSON.stringify([base.project, base.need, n.id, detail.evidence, detail.evidence_complete]);
   evidence.append(el('h3', '', 'Evidence'), note('The current report is the agent claim. hv records acceptance. The combined log is still scoped to the node.'));
   if (!detail.evidence_complete) evidence.append(empty('Some materials could not be read.'));
   if (!detail.evidence.length) evidence.append(note('No report or proof materials are available to display.'));
@@ -533,7 +710,7 @@ function nodeView(detail, nodes, decisions, base) {
       reading = true;
       slot.replaceChildren(note('Loading…'));
       try {
-        const {data, meta} = await api(nodePath(base.need, n.id) + '/evidence/' + encodeURIComponent(ref.key));
+        const {data, meta} = await api(nodePath(base.need, n.id, base.project) + '/evidence/' + encodeURIComponent(ref.key));
         if (ref.attempt_id && data.attempt_id !== ref.attempt_id) {
           slot.replaceChildren(note('The attempt changed. Refresh to see the current one.'));
           return;

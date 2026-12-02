@@ -34,23 +34,42 @@ func OpenObserver(exe string, runtime, excerpts bool) (*Observer, error) {
 	if err != nil {
 		return nil, err
 	}
-	project, err = filepath.EvalSymlinks(project)
+	project, err = canonical(project)
 	if err != nil {
 		return nil, err
 	}
-	files := localMapFiles{project}
-	f, err := files.open(filepath.Join(".harness", "project.json"), false)
+	meta, err := readObserverIdentity(project)
+	if err != nil {
+		return nil, err
+	}
+	return newObserver(exe, project, meta, runtime, excerpts), nil
+}
+
+type observerIdentity struct{ ID, Mode string }
+
+func readObserverIdentity(project string) (observerIdentity, error) {
+	f, err := (localMapFiles{project}).open(filepath.Join(".harness", "project.json"), false)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, errors.New("Run hv init first")
+		return observerIdentity{}, errors.New("Run hv init first in the target project")
 	}
 	if err != nil {
-		return nil, fmt.Errorf("Read project identity: %w", err)
+		return observerIdentity{}, fmt.Errorf("Read project identity: %w", err)
 	}
 	defer f.Close()
-	var meta struct{ ID, Mode string }
+	var meta observerIdentity
 	if err := json.NewDecoder(io.LimitReader(f, 16<<10)).Decode(&meta); err != nil || !mapID(meta.ID) {
-		return nil, errors.New("project.json does not contain a valid project ID")
+		return observerIdentity{}, errors.New("project.json does not contain a valid project ID")
 	}
+	if meta.Mode == "" {
+		meta.Mode = "single-repo"
+	}
+	if meta.Mode != "single-repo" && meta.Mode != "workspace" {
+		return observerIdentity{}, errors.New("project.json does not contain a valid project mode")
+	}
+	return meta, nil
+}
+
+func newObserver(exe, project string, meta observerIdentity, runtime, excerpts bool) *Observer {
 	ledgerDir := project
 	if meta.Mode == "workspace" {
 		ledgerDir = workspaceLedger(project)
@@ -58,12 +77,12 @@ func OpenObserver(exe string, runtime, excerpts bool) (*Observer, error) {
 	cmd := &mapProcess{slots: make(chan struct{}, 4), dir: ledgerDir, privateLedger: meta.Mode == "workspace"}
 	o := &Observer{
 		project: MapProject{meta.ID, filepath.Base(project)},
-		ledger:  cliMapLedger{cmd, Backend(exe, "bd")}, files: files, excerpts: excerpts,
+		ledger:  cliMapLedger{cmd, Backend(exe, "bd")}, files: localMapFiles{project}, excerpts: excerpts,
 	}
 	if runtime {
 		o.runtime = cliMapRuntime{cmd, Backend(exe, "hc"), meta.ID}
 	}
-	return o, nil
+	return o
 }
 
 type mapProcess struct {

@@ -27,6 +27,7 @@ Decisions:  ask inbox answer
 Evolution:  personas retro promote
 Personal collaboration:  collab show | init | edit
 Maintenance:  doctor init install-skills link-skills version
+Work directory:  project add | list | remove
 
 Run hv <command> --help for usage.
 `
@@ -88,7 +89,10 @@ var specs = map[string]spec{
 	"burn":           {usage: "<node>", min: 1, max: 1, opts: requiredOptions("reason"), project: true},
 	"ask":            {usage: "<question>", min: 1, max: 1, opts: append(textOptions("repo-node"), choice("kind", "irreversible", false, "irreversible", "meaning")), project: true},
 	"answer":         {usage: "<decision>", min: 1, max: 1, opts: append(requiredOptions("choice"), textOptions("text")...), bools: []string{"adopt"}, project: true},
-	"serve":          {opts: []option{{name: "listen", def: "127.0.0.1:8787"}}, bools: []string{"runtime", "show-evidence-text"}},
+	"serve":          {opts: []option{{name: "listen", def: "127.0.0.1:8787"}}, bools: []string{"global", "runtime", "show-evidence-text"}},
+	"project add":    {usage: "[directory]", max: 1, opts: textOptions("name")},
+	"project list":   {},
+	"project remove": {usage: "<project-key>", min: 1, max: 1},
 	"tree":           {usage: "[epic]", max: 1, project: true},
 	"inbox":          {project: true},
 	"prime":          {opts: textOptions("node"), project: true},
@@ -163,6 +167,12 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		cmd, args = "collab "+args[0], args[1:]
+	case "project":
+		if len(args) == 0 || slices.Contains([]string{"--help", "-h", "help"}, args[0]) {
+			_, err := io.WriteString(stdout, "Usage: hv project add [directory] [--name name] | hv project list | hv project remove <project-key>\n")
+			return err
+		}
+		cmd, args = "project "+args[0], args[1:]
 	case "space":
 		usage := "Usage: hv space bind <epic> <Space ID> | hv space unbind <epic>\n"
 		if len(args) == 0 || slices.Contains([]string{"--help", "-h", "help"}, args[0]) {
@@ -198,6 +208,8 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 		info := ""
 		if cmd == "serve" {
 			switch n {
+			case "global":
+				info = "Browse all registered projects from one work map"
 			case "runtime":
 				info = "Query hc sessions when viewing a node"
 			case "show-evidence-text":
@@ -244,13 +256,48 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return &usageError{err}
 		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if yes("global") {
+			registry, err := harness.OpenProjectRegistry()
+			if err != nil {
+				return err
+			}
+			directory := observerweb.NewDirectory(registry, exe, yes("runtime"), yes("show-evidence-text"))
+			return observerweb.ServeDirectory(ctx, directory, address, os.Getenv("HV_SERVE_TOKEN"), stdout)
+		}
 		o, err := harness.OpenObserver(exe, yes("runtime"), yes("show-evidence-text"))
 		if err != nil {
 			return err
 		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
 		return observerweb.Serve(ctx, o, address, os.Getenv("HV_SERVE_TOKEN"), stdout)
+	}
+	if strings.HasPrefix(cmd, "project ") {
+		registry, err := harness.OpenProjectRegistry()
+		if err != nil {
+			return err
+		}
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		switch cmd {
+		case "project add":
+			p, err := registry.Add(f.Arg(0), get("name"))
+			if err != nil {
+				return err
+			}
+			return enc.Encode(p)
+		case "project list":
+			entries, err := registry.List()
+			if err != nil {
+				return err
+			}
+			return enc.Encode(entries)
+		case "project remove":
+			if err := registry.Remove(f.Arg(0)); err != nil {
+				return err
+			}
+			return enc.Encode(map[string]string{"removed": f.Arg(0)})
+		}
 	}
 	node := f.Arg(0)
 	e := harness.New(exe, stdout)

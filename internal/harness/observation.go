@@ -49,6 +49,15 @@ type MapOverview struct {
 	Needs   []NeedSummary `json:"needs"`
 }
 
+// EpicSummary is the all-status directory row. It deliberately doesn't
+// require reading decisions, child nodes, runtime state, or artifacts.
+type EpicSummary struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Need   string `json:"requirement,omitempty"`
+	Status string `json:"status"`
+}
+
 type MapNeed struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
@@ -192,6 +201,7 @@ type Observer struct {
 	runtime   mapRuntimeSource // nil unless the operator allows hc queries
 	excerpts  bool
 	overviews observationCache[MapOverview]
+	catalog   observationCache[[]EpicSummary]
 	graphs    observationCache[NeedGraph]
 }
 
@@ -276,6 +286,28 @@ func (o *Observer) Overview(ctx context.Context) (Observation[MapOverview], erro
 		out := observe(data)
 		out.Meta.source("beads_decisions", dErr == nil)
 		return out, nil
+	})
+}
+
+func (o *Observer) Epics(ctx context.Context) (Observation[[]EpicSummary], error) {
+	return o.catalog.get(ctx, "project", func(ctx context.Context) (Observation[[]EpicSummary], error) {
+		issues, err := o.ledger.needs(ctx)
+		if err != nil {
+			return Observation[[]EpicSummary]{}, ErrMapUnavailable
+		}
+		rows := []EpicSummary{}
+		for _, i := range issues {
+			if i.has("hv:need") && i.has("hv:node") && mapID(i.ID) {
+				rows = append(rows, EpicSummary{i.ID, i.Title, i.get("frame_need"), i.Status})
+			}
+		}
+		slices.SortFunc(rows, func(a, b EpicSummary) int {
+			if n := strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)); n != 0 {
+				return n
+			}
+			return strings.Compare(a.ID, b.ID)
+		})
+		return observe(rows), nil
 	})
 }
 

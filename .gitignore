@@ -35,6 +35,8 @@ id_ed25519
 !/internal/harness/rework_test.go
 !/cmd/hv/collaboration_test.go
 !/internal/harness/workspace_test.go
+!/internal/harness/project_registry_test.go
+!/internal/observerweb/directory_test.go
 testdata/
 /test/
 /tests/
