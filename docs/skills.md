@@ -28,7 +28,7 @@ Install [collab-init](../.agents/skills/collab-init/SKILL.md), [collab](../.agen
 
 ## 2. hv workflow skills (7)
 
-Use [`/hv-mode`](../.agents/skills/hv-mode/SKILL.md) when you have a task but have not chosen a workflow. It briefly states the goal and the smallest useful next step, then routes the request without a confirmation round. It does not require an initialized project for ordinary investigation or focused edits, and it does not authorize a new Epic on its own.
+Use [`/hv-mode`](../.agents/skills/hv-mode/SKILL.md) when you have a task but have not chosen a workflow. It briefly states the goal and the first useful step. Ordinary investigation and focused, locally verifiable edits stay in the current session without `hv init`. If the task needs independent verification, staged acceptance, or coordinated changes across repositories, the explicit invocation authorizes an Epic and routine dispatch for that task. Status requests remain read-only, and existing approval gates still apply.
 
 `hv-workflow` is the starting point once you want to use hv or pick up an existing Epic. The remaining workflow skills load by role.
 

@@ -73,7 +73,7 @@ hv init
 
 In PowerShell use `hv install-skills "$HOME/.claude/skills"`. The command exports ordinary directories without requiring symlink privileges and refuses to overwrite differing files. `hv init` creates a missing Beads ledger but preserves an existing one.
 
-Use `/hv-mode` followed by your task when you want the agent to choose the lightest way to proceed, for example: `/hv-mode Find out why checkout ignores this coupon.` The agent briefly states the goal and its first step, then proceeds without a confirmation round. Questions and small edits do not need an Epic or `hv init`. If you already know you want an hv-managed workflow, ask for it directly or use `/hv-workflow`.
+Use `/hv-mode` followed by your task when you want the agent to choose the smallest workflow that can verify it. For example, `/hv-mode Find out why checkout ignores this coupon` stays in the current session, as do focused edits that can be verified there. If the work needs independent verification, staged acceptance, or coordinated changes across repositories, `/hv-mode` authorizes starting an Epic and routine dispatch without asking again. Existing approval gates for publishing, merging to main, or touching real data still apply. If you already know you want an hv-managed workflow, ask for it directly or use `/hv-workflow`.
 
 ### Distribution layout
 

@@ -1,6 +1,6 @@
 ---
 name: hv-mode
-description: Start a task in the current conversation and choose the lightest way to handle it. Use when the user explicitly invokes /hv-mode.
+description: Start a task with the smallest workflow that can verify it. Use only when the user explicitly invokes /hv-mode.
 disable-model-invocation: true
 ---
 
@@ -10,13 +10,17 @@ In your first reply, say in your own words what the user wants and the smallest 
 
 Read the code, docs, or available evidence before asking. For a low-cost, reversible choice, use a reasonable default and mention it only if it matters. Ask one focused question if a consequential choice still belongs to the user and you cannot usefully proceed without it. Keep existing approval requirements.
 
-Choose the lightest route that fits:
+## Choose the smallest workflow that can verify the result
 
-- **Already in a managed node (`HV_BEAD` is set):** Run `hv prime` and follow the assigned role. Do not start a second Epic or switch identities.
-- **An existing Epic:** Follow the pickup steps in [`hv-workflow`](../hv-workflow/SKILL.md). Check status and current evidence first. A status request does not restart or advance work.
-- **New work explicitly requested through hv:** Follow [`hv-workflow`](../hv-workflow/SKILL.md). The owner chooses the playbook.
-- **A question or investigation:** Read and explain in the current session. Do not create an Epic or edit files just to answer.
-- **A focused change:** Make and verify the smallest useful change in the current session. Do not initialize hv or create an Epic just to make the workflow more formal.
-- **Work that would materially benefit from handoffs, independent acceptance, or cross-repository coordination:** Explain why you recommend an Epic. Make useful read-only progress where possible, but wait for the user to opt in before starting it.
+1. **Already in a managed node (`HV_BEAD` is set):** Run `hv prime` and follow the assigned role. Do not start a second Epic or switch identities.
+2. **Working on an existing Epic:** Follow the pickup steps in [`hv-workflow`](../hv-workflow/SKILL.md). Check status and current evidence first. A status request is read-only; advance work only when the user asks for it and the next action is allowed.
+3. **Explicit request to use hv for new work:** Follow [`hv-workflow`](../hv-workflow/SKILL.md), even for a small task.
+4. **Work that needs verification or coordination beyond the current session:** Use [`hv-workflow`](../hv-workflow/SKILL.md) when any of these applies:
+   - A consequential decision about behavior, data meaning, or sequencing needs independent verification, or the user specifically asks for independent acceptance.
+   - Later stages depend on earlier results that must be accepted separately, or work must be handed off with recorded evidence and a reproducible check.
+   - Changes in multiple repositories must be coordinated and verified together.
+5. **Otherwise, work in the current session:** Read and answer ordinary questions without editing files. Make focused changes and directly verify the user-visible result. Do not run `hv init` or create an Epic just to investigate or make a routine edit.
 
-`/hv-mode` selects how to start. It does not itself authorize creating an Epic, dispatching agents, publishing, or changing existing approval gates.
+Judge by what must be verified, not by the number of files, lines, or agents. A local fix with a direct regression test stays local; a one-line rounding change that needs an independent check of the settlement rule goes through hv. A cross-repository change that needs a compatibility check across both repositories goes through hv as well. If a qualifying condition becomes clear during investigation, switch to hv before proceeding with the affected work. The owner chooses the smallest suitable playbook (`slice` for a unit-sized change).
+
+An explicit `/hv-mode` invocation authorizes starting an Epic and routine dispatch for that task when the hv criteria apply. State why you are taking that route and proceed without asking again whether to use hv. Honor explicit user limits and all existing approval gates, including framing decisions that require user input, touching real data, publishing, and merging into main. If a prerequisite is missing, name it rather than silently bypassing the required verification.
