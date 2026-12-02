@@ -145,6 +145,7 @@ After root acceptance, the code is on `hv/<epic>`. Acceptance does not automatic
 | `hv expand` / `hv add` | The node's owner | Expand a playbook (`--team`, `--persona step=persona`) or add a child, optionally with `--persona` or `--review <sibling>` |
 | `hv retro` | Root owner or human | Generate a retrospective; put proposals in `proposals/` |
 | `hv spawn` | Direct parent | Launch a child agent with a terminal, worktree as applicable, and agent home |
+| `hv rework` | Direct parent | Send a rejected review counterexample back to the unmerged worker; preserve its work and require fresh review |
 | `hv take` | Direct parent | Take a worker step without launching a separate agent |
 | `hv report` | Node itself or owner that took the step | Submit the current attempt; `--meaning` is required |
 | `hv receipt` | Node itself or direct parent | Read the current submission and acceptance from Beads; `--material` reads report text on demand |
@@ -160,11 +161,11 @@ After root acceptance, the code is on `hv/<epic>`. Acceptance does not automatic
 
 | Rule | Behavior |
 |---|---|
-| Direct hierarchy | `spawn`, `take`, `accept`, `merge`, and `burn` are limited to direct parents. Humans directly manage Epic roots, but may discard any non-root node. |
+| Direct hierarchy | `spawn`, `take`, `rework`, `accept`, `merge`, and `burn` are limited to direct parents. Humans directly manage Epic roots, but may discard any non-root node. |
 | Frame changes stop work | `MEANING` is required. `need: ...` or `data: ...` creates a decision that only a human can close. The affected node cannot be accepted or relaunched while blocked. A response notifies the node and parent; a changed frame makes the old attempt stale. |
 | Proof | Use `ran:<command>` or `file:line` pointing to existing non-Markdown code in the worktree. Commands do not run through a shell, pass the denylist in `config/policy.toml`, get only allowed environment variables, and have a timeout. |
 | Hypotheses | Only a planner can report `hypothesis`. Supply a `ran:` command for the parent acceptance to run later. |
-| Failure limit | After two failed acceptances by default, `hv:exhausted` prevents relaunch. Discard and replan. |
+| Failure limit | After two failed acceptances by default, `hv:exhausted` prevents relaunch. Return an unchanged-meaning implementation conflict with `hv rework` before that limit; once exhausted, discard and replan. |
 | Budgets | Default depth 3, up to 3 live children per parent and 6 live agents per project. Units expand only `slice`; the last depth cannot contain an owner. |
 | Dependencies and ownership | Blocked nodes and nodes with an already-running agent cannot be launched. |
 | Persona restrictions | A persona must match the step role. It cannot set `writes` or `disallowed_tools`, loosen permissions, or remove required tool restrictions or principles. |
@@ -229,7 +230,7 @@ There is no supervisor daemon. Each owner uses `hv wait` for direct child events
 ```bash
 go test ./...
 # Real Git, bd, and hc with a Go fake agent:
-go test -tags integration -run TestNativeWorkflow -count=1 -timeout 10m ./cmd/hv
+go test -tags integration -run '^(TestNativeWorkflow|TestReviewReworkLoop)$' -count=1 -timeout 10m ./cmd/hv
 go build -o dist/hv ./cmd/hv
 sh scripts/smoke-package.sh dist/hv  # macOS portable package without Python
 ```

@@ -43,7 +43,7 @@ title = "Review: {{scope}}"
 needs = ["work"]
 description = """Review the full diff in the worker's worktree, including the proof script. Do not make edits.
 Look for changes outside the checked scope, changes not covered by the proof, and sequencing or source changes not mentioned in the claim.
-Report VERIFIED with a reference to a key line in the diff if all checks pass. Otherwise report conflict and list each issue. The owner cannot merge the worker's branch before review passes."""
+Report VERIFIED with a reference to a key line in the diff if all checks pass. Otherwise report conflict. For each defect, record the trigger, the expected behavior, and the observed result; do not ask the user to choose a technical correction. The owner cannot merge the worker's branch before review passes. For an unchanged-meaning conflict, the owner returns the finding with hv rework."""
 labels = ["role:checker", "persona:diff-reviewer"]
 [steps.metadata]
 hv_proof = "file"

@@ -20,7 +20,7 @@ import (
 
 const help = `hv — A collaboration tool for coding agents
 
-Workflow:  need frame expand add take report accept merge reopen burn input release
+Workflow:  need frame expand add take report accept merge rework reopen burn input release
 Runtime:  spawn wait inspect receipt tree serve space
 Handoff:  prime
 Decisions:  ask inbox answer
@@ -83,6 +83,7 @@ var specs = map[string]spec{
 	"receipt":        {usage: "<node>", min: 1, max: 1, bools: []string{"material"}, project: true},
 	"accept":         {usage: "<node>", min: 1, max: 1, project: true},
 	"merge":          {usage: "<node>", min: 1, max: 1, project: true},
+	"rework":         {usage: "<worker> --review <checker>", min: 1, max: 1, opts: requiredOptions("review"), project: true},
 	"reopen":         {usage: "<child>", min: 1, max: 1, project: true},
 	"burn":           {usage: "<node>", min: 1, max: 1, opts: requiredOptions("reason"), project: true},
 	"ask":            {usage: "<question>", min: 1, max: 1, opts: append(textOptions("repo-node"), choice("kind", "irreversible", false, "irreversible", "meaning")), project: true},
@@ -310,6 +311,8 @@ func run(exe string, args []string, stdout, stderr io.Writer) error {
 		return e.Accept(node)
 	case "merge":
 		return e.Merge(node)
+	case "rework":
+		return e.Rework(node, get("review"))
 	case "reopen":
 		return e.Reopen(node)
 	case "burn":

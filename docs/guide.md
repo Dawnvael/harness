@@ -163,7 +163,8 @@ These commands are for an unassigned session, not a checklist for the user. The 
 | `hv receipt <node> [--material]` | Node or direct parent | Read the current submission and acceptance record. Read report text on demand when permitted. |
 | `hv accept <child>` | Direct parent | Run or check proof. |
 | `hv merge <child>` | Direct parent | Merge a child branch after acceptance and applicable review. |
-| `hv reopen <child>` | Direct parent | Reopen a closed, accepted child with an outdated frame so it can be verified again. |
+| `hv rework <worker> --review <checker>` | Direct parent | Return the current rejected post-implementation conflict to its unmerged worker. Keeps the implementation; prints the next `spawn` or `take` command. |
+| `hv reopen <child>` | Direct parent | Renew stale frame evidence, or rerun a previously accepted checker after its worker has been reworked. |
 | `hv burn <child> --reason …` | Direct parent | Discard the subtree without closing the requirement. |
 | `hv ask <question> [--kind irreversible\|meaning]` | Node itself | Ask the human and block the node. |
 | `hv prime [--node]` | Node itself | Restore identity, work context, and child status. |
@@ -177,7 +178,7 @@ These commands are for an unassigned session, not a checklist for the user. The 
 |---|---|---|
 | 0 | Success | Continue. |
 | 1 | Rule or operation refused, such as a relationship, dependency, budget, or persona check | Read the error and adjust. |
-| 2 | Acceptance failed | Read `proof.log`, then retry once or discard and replan. |
+| 2 | Acceptance failed | For a post-implementation `conflict` with unchanged meaning, use `hv rework` while the worker is accepted, unmerged, and the review can be retried. Otherwise read `proof.log`, then retry once or discard and replan. |
 | 3 | Merge could not proceed | If the parent already has a merge in progress, finish or abort it yourself and retry. For a conflict from this invocation, resolve the cause or replan. |
 | 4 | Waiting for a decision, evidence, review, or a required commit | Proceed with independent work. Recheck `hv receipt` when the blocker clears. This does not count as a verification failure. |
 
@@ -444,6 +445,8 @@ To run `hv merge`, the child must be accepted, its working directory must have n
 
 For a worker the owner completed with `hv take`, the owner cannot pass acceptance until any declared review for that work has passed. Retries keep the original review base.
 
+For a technical counterexample against an accepted worker, first accept the checker submission: `conflict` is a rejection (exit 2). With unchanged meaning and retry budget remaining, `hv rework <worker> --review <checker>` reopens the worker, not the requirement. Its checkout must still be clean at the accepted commit. Dispatch it again using the returned command. Both that worker and the reporting checker receive the fingerprint-checked counterexample in their new briefs, not as new proof. Accept the new worker attempt and redispatch all declared reviews (reopen any already closed for the old attempt). Merge only after they pass. Old checker attempts that predate target-attempt tracking cannot authorize rework; obtain a fresh review rather than guessing its target.
+
 After a frame change, use `hv reopen` only on closed upstream steps that need new evidence, then redispatch and accept them in dependency order before retrying the downstream step. This preserves dependency edges and earlier reports. It does not revert code already merged into the parent.
 
 ## 13. Human decisions and security boundaries
@@ -465,7 +468,7 @@ There is no upfront review gate. Instead, the two framing statements should cite
 
 | Boundary | Rule |
 |---|---|
-| Hierarchy | Only direct parents may dispatch, take, accept, merge, reopen, or discard their children. The human manages the root directly, and can explicitly discard any non-root subtree. |
+| Hierarchy | Only direct parents may dispatch, take, accept, rework, merge, reopen, or discard their children. The human manages the root directly, and can explicitly discard any non-root subtree. |
 | Budgets | Depth ≤ 3, live children per parent ≤ 3, live agents per project ≤ 6, exhaustion after two failed acceptances. |
 | One agent per node | A live agent prevents another launch for that node. |
 | Tools | `config/policy.toml` `[agent]` configures Claude Code tool restrictions for managed agents, including built-in subagents, push, PR creation, main branch changes, and `reset --hard`. Planner and checker roles also disable editing tools. |

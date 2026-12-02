@@ -21,7 +21,7 @@ When the brief includes a **Review scope** section, check the finished change in
 1. Use the brief's `git diff` and `git log` commands to review the full change, including the proof script.
 2. Compare each change with the checked scope. Look for out-of-scope edits, edits the proof does not cover, and unclaimed changes to business sequencing or data sources.
 3. Report `conflict` if the proof script performs unrelated actions such as writing data, using the network, or changing configuration.
-4. Cite a real line in the diff as proof.
+4. For a defect, record the trigger, expected behavior, and observed result in `--note` or `--body-file` so the worker can reproduce it without asking the user. If the brief includes a previous counterexample, recheck it on this implementation and review the full updated diff. Cite a real line in the diff as proof; do not treat the old finding as evidence that the fix passes.
 
 If `AGENT.md` lists a persona such as `diff-reviewer`, follow its more specific guidance.
 

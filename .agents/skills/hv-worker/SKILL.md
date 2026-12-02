@@ -10,6 +10,7 @@ Work in your own worktree and branch. The parent can merge your branch after acc
 ## Implement
 
 1. Read the claim and checker findings in the brief. Stay within the checked scope. If you need to exceed it, stop and report `NOT VERIFIED` with the reason so the parent can decide.
+   If the brief contains a review counterexample, reproduce it on the retained implementation, fix it within the checked scope, and provide a regression proof that distinguishes the old behavior from the requested behavior.
 2. Define the data shape before writing code. For state changes, explain what happens on a second run and after a partial crash (`principle-make-operations-idempotent`).
 3. Work in small steps, each independently checkable before the next (`principle-sequence-verifiable-units`). Test observable behavior (`principle-test-behavior-not-implementation`).
 4. Commit to your branch. Do not push, touch main, or merge other branches.

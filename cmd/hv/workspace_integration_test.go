@@ -158,7 +158,10 @@ func main() {
 	}
 }
 
-func TestWorkspaceDelivery(t *testing.T) {
+func TestWorkspaceDelivery(t *testing.T) { testWorkspaceDelivery(newWorkspaceFixture(t)) }
+
+func newWorkspaceFixture(t *testing.T) workspaceFixture {
+	t.Helper()
 	tool := func(env, name string) string {
 		if p := os.Getenv(env); env != "" && p != "" {
 			name = p
@@ -205,7 +208,7 @@ func TestWorkspaceDelivery(t *testing.T) {
 		"XDG_CONFIG_HOME="+filepath.Join(tmp, "config"), "XDG_RUNTIME_DIR="+filepath.Join(tmp, "run"))
 	f := workspaceFixture{t: t, tmp: tmp, repo: tmp, hv: bin, bd: bd, hc: hc, env: env}
 	t.Cleanup(func() { f.execute("", "", hc, "server", "stop") })
-	testWorkspaceDelivery(f)
+	return f
 }
 
 type workspaceFixture struct {

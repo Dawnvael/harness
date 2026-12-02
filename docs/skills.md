@@ -67,7 +67,7 @@ A larger node (`run` or `program`) can have child owners. Each repeats the same 
 - Read `AGENT.md`, standing rules, and the brief. If the root's framing is missing, state and freeze the requirement and data statements with `hv frame`.
 - Size the work: a `unit` fits one slice; a `run` is one requirement in one repository that should fit a day, so pick a run playbook rather than coding directly; a `program` spans repositories or days and calls for child owners.
 - Choose `slice`, `feature`, `bugfix`, `data-change`, or `spike`, or write a custom playbook in the home directory. Include `--reason` on every expansion.
-- Dispatch children, wait with `hv wait`, check their submissions with `hv receipt`, and open required material before `hv accept`. Review before merging after success. On exit 2, retry or discard; on exit 3, replan after a merge conflict; on exit 4, another step may run while a decision, evidence issue, or stale framing is resolved.
+- Dispatch children, wait with `hv wait`, check their submissions with `hv receipt`, and open required material before `hv accept`. Review before merging after success. On exit 2 for a post-implementation `conflict` with unchanged meaning, return it with `hv rework` while the worker is accepted, unmerged, and the review can be retried; otherwise retry or discard. On exit 3, replan after a merge conflict. On exit 4, another step may run while a decision, evidence issue, or stale framing is resolved.
 - A unit owner may `hv take` the implementation step, but another agent still makes the claim, checks it, and reviews the diff.
 - Run overall proof once child work is integrated, then report. The root owner runs `hv retro` before reporting and puts suggestions under `proposals/`.
 - Manage only direct children, use `hv ask` for irreversible actions, and do not use Claude Code's built-in subagents for hv work.
@@ -89,12 +89,12 @@ A larger node (`run` or `program`) can have child owners. Each repeats the same 
 **hv-checker**
 
 - **Pre-implementation check:** Take the claim and citations, not the planner's reasoning, and verify them against the code. Run what can be run; ask why a measured number is not twice as large. Check both frozen statements even if the planner reported `unchanged`.
-- **Diff review:** Where the brief includes a review scope, inspect the full diff and the proof script. Check for changes outside the verified scope, changes the proof misses, or undeclared changes to sequencing or data sources.
+- **Diff review:** Where the brief includes a review scope, inspect the full diff and the proof script. Check for changes outside the verified scope, changes the proof misses, or undeclared changes to sequencing or data sources. Record each defect as a trigger, the expected behavior, and the observed result. On a later attempt, recheck that counterexample against the new implementation.
 - **Verdicts:** `VERIFIED`, `conflict`, or `INCONCLUSIVE`. Persona-specific guidance takes precedence over generic skill guidance.
 
 **hv-worker**
 
-- Stay within the checked scope. Report `NOT VERIFIED` when work must extend beyond it so the parent can decide.
+- Stay within the checked scope. Report `NOT VERIFIED` when work must extend beyond it so the parent can decide. If the brief contains a review counterexample, reproduce and fix it on the retained implementation, with a proof that distinguishes the old behavior.
 - Decide the data shape first. Make state changes rerunnable, work in small steps, and test observable behavior.
 - Proof commands do not use a shell, push, merge, or delete. Write and commit a script for a multi-step check, then use `ran: ./scripts/…`.
 - Use `hv ask` for irreversible operations.

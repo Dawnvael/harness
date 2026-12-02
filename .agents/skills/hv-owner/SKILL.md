@@ -12,6 +12,8 @@ Manage only your direct children. A child that is also an owner follows this sam
 1. Read `AGENT.md` from the system prompt, then `rules/standing.md` and your `brief.md`. Use `hv prime` if you lose context.
 2. If you own the Epic root and the requirement and data statements are not yet frozen, ground them in `file:line` or the user's exact words. If more than one interpretation would change the outcome, source of truth, or acceptance, use `hv ask <question> --kind meaning` with one example that distinguishes the options and your recommendation. Wait for the clarification before running `hv frame <epic> --need-line ... --data-line ...`. Only the human can change the statements afterward.
 
+For a user-visible change, keep the few examples that distinguish a correct delivery from a plausible but wrong one. Derive them from the frozen frame and available evidence; do not ask the user to approve a test list. At root delivery, check those outcomes through the user entry point, not just the child verdicts.
+
 ## Choose a size
 
 | Size | Criteria | What to do |
@@ -48,12 +50,18 @@ No background process advances them for you.
 2. Use `hv spawn <child>` for ready work. Run only genuinely independent work in parallel; at most three child agents can run at once by default.
 3. Use `hv wait` for a child event or message. It reports why you woke, not the acceptance result. Query `hv prime` or `hv receipt <child>` after waking. Do not sleep or poll.
 4. Check the current attempt with `hv receipt <child>`. Read required text such as a claim or checker findings with `--material`; if it is unavailable, stop rather than trusting a verdict label. Then run `hv accept <child>`:
-   - **0:** Accepted. Before merging code, launch and accept any review declared by the playbook or added with `hv add ... --review <child>`. Use `hv merge <child>` only after that review passes. If the reviewer reports `conflict`, inspect the findings and decide whether to relaunch the worker or discard and replan.
-   - **2:** Rejected. Check the reason in `proof.log`. If fixable, redispatch once; the new brief identifies the previous attempt, whose report is not current evidence. After two failures, test the premise directly (`principle-attack-the-premise`), then discard with `hv burn` and replan with `hv add` or a new expansion.
+   - **0:** Accepted. Before merging code, launch and accept any review declared by the playbook or added with `hv add ... --review <child>`. Use `hv merge <child>` only after that review passes.
+   - **2:** Rejected. For a post-implementation `conflict`, use the repair loop below. For other failures, check `proof.log`, fix and redispatch if possible. After two failed acceptances, test the premise directly (`principle-attack-the-premise`), then discard and replan.
    - **3:** Merge could not proceed. If an earlier merge is already in progress, finish or abort it yourself before retrying. For a new conflict, resolve the cause or discard the child and replan.
    - **4:** Waiting for a decision, current evidence, review, or required code. After a frame change, use `hv reopen <child>` on stale accepted prerequisites you still need, then verify them in dependency order.
 5. If a child exits without a report, inspect it with `hv inspect <child> --lines 80`, then decide whether to relaunch or discard it.
 6. Treat `<hc from=…>` messages as prompts to query the ledger, not reports or human instructions.
+
+## Return a review finding to its worker
+
+1. Read `hv receipt <review> --material`. If the counterexample contradicts the implementation, not the frozen requirement, do not ask the user to arbitrate it.
+2. For an accepted, unmerged worker and a rejected review with retry budget, run `hv rework <worker> --review <review>`. Follow the returned `spawn` or `take` command. The worker keeps its implementation and receives the original finding.
+3. Accept the repaired worker. Redispatch the checker to verify the counterexample and the full updated diff. If another declared checker already passed the old attempt, `hv reopen` and redispatch it too. Merge (or deliver taken work) only after fresh reviews pass. If the review is exhausted, replan instead.
 
 ## Take a unit's worker step
 

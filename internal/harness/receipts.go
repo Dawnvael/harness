@@ -15,9 +15,10 @@ import (
 // These records are stored on a Beads node. The proof and report body are
 // separate artifacts, in a directory derived from the validated attempt ID.
 type attempt struct {
-	ID     string `json:"id"`
-	Number int    `json:"number"`
-	Frame  int    `json:"frame"`
+	ID            string `json:"id"`
+	Number        int    `json:"number"`
+	Frame         int    `json:"frame"`
+	TargetAttempt string `json:"target_attempt,omitempty"`
 }
 
 type submission struct {

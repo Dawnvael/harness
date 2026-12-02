@@ -75,6 +75,9 @@ func (e *Engine) Report(node, attemptID, bodyFile string, r Report) error {
 			r.Body = string(body)
 		}
 		hasBody := strings.TrimSpace(r.Body) != ""
+		if i.get("target_bead") != "" && r.Verdict == "conflict" && kind == "unchanged" && !hasBody && strings.TrimSpace(r.Note) == "" {
+			return errors.New("Report the review counterexample (trigger, expected and observed behavior) with --note or --body-file")
+		}
 		if materialRequired(i.role()) && verifiable(r.Verdict) && !hasBody {
 			return materialBlocked(node, "required report text", errors.New("Use --body-file to submit the claim or the review findings"))
 		}
@@ -397,6 +400,9 @@ func checkTakenReview(dir string, frame int, head string, worker, reviewer issue
 		if node.Status != "closed" || node.has("hv:burned") || !ok || a.Frame != frame || r.State != "accepted" || !gitObjectPattern.MatchString(r.Commit) {
 			return &Outcome{Waiting, node.ID + " must pass acceptance in the current frame before delivering taken work " + worker.ID}
 		}
+		if n == 1 && !reviewMatchesWorker(a, worker) {
+			return &Outcome{Waiting, reviewer.ID + " must review the current worker attempt"}
+		}
 		commits[n] = r.Commit
 	}
 	for _, pair := range [][2]string{{commits[0], commits[1]}, {commits[1], head}} {
@@ -434,6 +440,15 @@ func (e *Engine) Accept(id string) error {
 		if old, ok := currentAcceptance(i, a); ok {
 			if old.State == "rejected" || parent(id) == "" && i.has("hv:accepted") {
 				return errors.New("This attempt already has an acceptance result; use hv receipt to inspect it")
+			}
+		}
+		if target := i.get("target_bead"); target != "" {
+			w, err := e.ledger.show(target)
+			if err != nil {
+				return err
+			}
+			if !reviewMatchesWorker(a, w) {
+				return &Outcome{Waiting, "This review is not for the current accepted worker attempt; redispatch the checker"}
 			}
 		}
 		if err := e.checkReceiptDecision(i, a, s); err != nil {
@@ -788,6 +803,9 @@ func (e *Engine) Merge(id string) error {
 				}
 				reviewAttempt, _ := currentAttempt(sibling)
 				review, ok := currentAcceptance(sibling, reviewAttempt)
+				if !reviewMatchesWorker(reviewAttempt, i) {
+					return &Outcome{Waiting, sibling.ID + " must review the current worker attempt; reopen and redispatch the checker"}
+				}
 				if !ok || review.State != "accepted" || review.Commit != mergeRef || reviewAttempt.Frame != a.Frame {
 					return &Outcome{Waiting, sibling.ID + " was not accepted for the commit and frame being merged"}
 				}
@@ -816,7 +834,7 @@ func (e *Engine) Merge(id string) error {
 	})
 }
 
-// Reopen renews stale evidence in place without rewriting dependency edges.
+// Reopen renews stale frame or review evidence without rewriting dependency edges.
 // Only the direct parent may select which accepted steps to revisit.
 func (e *Engine) Reopen(id string) error {
 	return e.lock(func() error {
@@ -837,7 +855,18 @@ func (e *Engine) Reopen(id string) error {
 		if err := reopenStale(i, frameRevision(need)); err != nil {
 			a, _ := currentAttempt(i)
 			r, ok := currentAcceptance(i, a)
-			if e.workspace == nil || i.get("lane") != "yes" || i.Status != "closed" || i.has("hv:burned") || !ok || r.State != "accepted" {
+			if i.Status != "closed" || i.has("hv:burned") || !ok || r.State != "accepted" {
+				return err
+			}
+			if target := i.get("target_bead"); i.role() == "checker" && target != "" {
+				w, loadErr := e.ledger.show(target)
+				if loadErr != nil {
+					return loadErr
+				}
+				if w.Status != "closed" || w.Meta["hv_rework"] == nil || reviewMatchesWorker(a, w) {
+					return err
+				}
+			} else if e.workspace == nil || i.get("lane") != "yes" {
 				return err
 			}
 		}
